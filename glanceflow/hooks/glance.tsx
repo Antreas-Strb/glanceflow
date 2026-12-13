@@ -75,6 +75,7 @@ import { holdsForPerson,
   isFinished,
   isLatinText,
   isMcpMergeAction,
+  isModelCall,
   isNewerVersion,
   isStartWords,
   jobCheck,
@@ -2304,7 +2305,8 @@ export function registerGlance(on: On): void {
       isMerging = isPowerShell ? runsPowerShellMerge(command) : runsPrMerge(command)
     }
 
-    if (!isMain) {
+    // A subagent's call, or another plugin's own (a pane reading a connector), is not held for the main job's plan.
+    if (!isMain || !isModelCall(next.origin)) {
       // One approval, one merge attempt: used up as the merge runs, so even a failed one needs a fresh approval.
       if (isMerging) approvedSha = null
       const ran = await next(e)

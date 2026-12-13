@@ -5,7 +5,7 @@ import type { GlanceHistoryEntry, GlanceOutcome } from '../types'
 
 import { activityOf, asksQuestion, carryTokens, questionOf, isButtonsOnly, isContinueWords, liftButtons, isLatinText, isStartWords, cleanName, sentenceCase, localTimes, resetTime, fit, formatCost, formatTokens, headerDetails, ownWords, wholePieces, prettyModel, tokenNote } from '../hooks/glance'
 import { findSecrets, maskPrivate } from '../hooks/privacy'
-import { OTHER_WAITING_MS, OTHER_WORKING_MS, holdsForPerson, permissionWords, applyCheck, isNewerVersion, askedMergeSha, checkResult, decodeEscapes, hasMergeRoute, jobCheck, needsCheck, runsCheck, runsChangedFile, isMcpMergeAction, otherChats, otherChatsWords, powerShellText, runsPowerShellMerge, runsPrMerge, shellPieces, staleResumeKeys, toggled, unsafeMerge, unsafePowerShellMerge } from '../hooks/logic'
+import { OTHER_WAITING_MS, OTHER_WORKING_MS, holdsForPerson, permissionWords, applyCheck, isNewerVersion, askedMergeSha, checkResult, decodeEscapes, hasMergeRoute, jobCheck, needsCheck, runsCheck, runsChangedFile, isMcpMergeAction, isModelCall, otherChats, otherChatsWords, powerShellText, runsPowerShellMerge, runsPrMerge, shellPieces, staleResumeKeys, toggled, unsafeMerge, unsafePowerShellMerge } from '../hooks/logic'
 import { dayEntries, dayFromArgument, dayKey, expiredHistoryKeys, filesNote, historyDay, historyKey, longDay, mergedEntries, paceFromHistory, sharedDayKeys, shiftDay, teamReport, weekSummary } from '../hooks/history'
 import { GREEK } from '../hooks/words'
 
@@ -3455,6 +3455,14 @@ const MCP_OTHERS = [
   'mcp__claude_ai_Supabase__merge_branch',
   'mcp__merge_pull_request__get_pull_request',
 ]
+
+test("only the model's own tool calls are Claude's work; another plugin's or a settings hook's call is not (#93)", () => {
+  expect(isModelCall({ plugin: 'engine' })).toBe(true)
+  // A pane that reads a connector at session start, or on turn.complete, never has a plan to wait for.
+  expect(isModelCall({ plugin: 'todoist-pane' })).toBe(false)
+  expect(isModelCall({ plugin: 'hook:PreToolUse' })).toBe(false)
+  expect(isModelCall({ plugin: 'client' })).toBe(false)
+})
 
 test('isMcpMergeAction matches only the exact merge, auto-merge and merge-queue actions of an MCP tool', () => {
   for (const tool of MCP_MERGES) expect(isMcpMergeAction(tool)).toBe(true)
