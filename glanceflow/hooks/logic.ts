@@ -902,6 +902,11 @@ export const runsPrMerge = (command: string) =>
 const MCP_MERGE_ACTIONS = new Set(['mergepullrequest', 'enableautomerge', 'enablepullrequestautomerge', 'enqueuepullrequest'])
 
 /** Whether a tool is an MCP action that merges a pull request or schedules its merge; the server's name is never read. */
+/** Whether a tool call is the model's own: another plugin's `$.tool.call` / `$.mcp.call`, or a settings hook's, is not Claude's work. */
+export function isModelCall(origin: { plugin: string }): boolean {
+  return origin.plugin === 'engine'
+}
+
 export function isMcpMergeAction(tool: string): boolean {
   const at = tool.lastIndexOf('__')
   // The action follows the last __; a name with no __ after mcp__ has no action, only a server.
