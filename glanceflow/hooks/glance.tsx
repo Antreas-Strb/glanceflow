@@ -1847,12 +1847,13 @@ export function registerGlance(on: On): void {
       return { text: tr('Paused.') }
     }
     if (command === 'tidy') {
-      const choice = arg.slice('tidy'.length).trim().replace(/^at\s+/, '').replace('%', '')
+      const choice = arg.slice('tidy'.length).trim().replace(/^at\s+/, '')
       if (choice === '') {
         void tidyUp($)
         return { text: tr('Saving a checkpoint, then tidying up the chat.') }
       }
-      const percent = choice === 'off' ? 0 : Number(choice)
+      // Only a whole number, with an optional % after it: `tidy %` doesn't tidy up and `tidy 0x10` doesn't mean 16.
+      const percent = choice === 'off' ? 0 : /^\d+%?$/.test(choice) ? parseInt(choice, 10) : NaN
       if (!Number.isInteger(percent) || percent < 0 || percent > 95) {
         return { text: tr('Try /glanceflow tidy, /glanceflow tidy at 50 or /glanceflow tidy off.') }
       }

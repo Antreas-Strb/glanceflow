@@ -1387,7 +1387,7 @@ test('/glanceflow on and off set a setting, nothing after the word flips it, and
 })
 
 /** Commands run against a store the test can read, so a change to any saved setting shows. */
-function storedWorld(on: On) {
+function storedWorld(on: On, toast: (text: string) => void = () => undefined) {
   const store = new Map<string, unknown>()
   mock.clock(on, { now: 1_000_000 })
   on('store.get', (_, e) => ({ value: store.get(e.key) }) as never)
@@ -1401,7 +1401,10 @@ function storedWorld(on: On) {
   })
   on('store.keys', () => ({ value: [...store.keys()] }) as never)
   on('model.complete', () => ({ value: { isAnswered: true, text: 'Build my landing page', usage: {} } as never }))
-  on('ui.toast', () => ({ value: undefined }) as never)
+  on('ui.toast', (_, e) => {
+    toast((e as { text: string }).text)
+    return { value: undefined } as never
+  })
   on('tool.call', () => ({ result: {} }) as never)
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
@@ -1431,6 +1434,25 @@ test('a word /glanceflow does not know changes no setting and says so, with Glan
     "Nothing changed: GlanceFlow doesn't know /glanceflow simple. Try /glanceflow on, /glanceflow off or /glanceflow settings.",
   )
   expect(await glanceflow($, 'guard of')).toBe('Nothing changed. Try /glanceflow guard on or /glanceflow guard off.')
+})
+
+test('/glanceflow tidy takes only a whole number, with at and % around it: anything else neither tidies up nor changes when', async ($, on) => {
+  const toasts: string[] = []
+  const store = storedWorld(on, text => toasts.push(text))
+  const tidyingUp = () => toasts.filter(text => text.startsWith('Saving a checkpoint')).length
+  expect(await glanceflow($, 'tidy at 60')).toBe('GlanceFlow offers to tidy up at 60% full.')
+  const before = JSON.stringify([...store])
+  for (const args of ['tidy %', 'tidy at %', 'tidy 5%0', 'tidy 0x10', 'tidy 1e1', 'tidy 60.0', 'tidy +50', 'tidy at', 'tidy 50 %%', 'tidy 100']) {
+    expect(await glanceflow($, args)).toBe('Try /glanceflow tidy, /glanceflow tidy at 50 or /glanceflow tidy off.')
+    expect(JSON.stringify([...store])).toBe(before)
+  }
+  expect(tidyingUp()).toBe(0)
+
+  expect(await glanceflow($, 'tidy 70')).toBe('GlanceFlow offers to tidy up at 70% full.')
+  expect(await glanceflow($, 'tidy at 50%')).toBe('GlanceFlow offers to tidy up at 50% full.')
+  expect(await glanceflow($, 'tidy off')).toBe('GlanceFlow will not offer to tidy up.')
+  expect(await glanceflow($, 'tidy')).toBe('Saving a checkpoint, then tidying up the chat.')
+  expect(tidyingUp()).toBe(1)
 })
 
 test('a mistyped /glanceflow word leaves the checklist, the plan wait and the password guard on', async ($, on) => {
