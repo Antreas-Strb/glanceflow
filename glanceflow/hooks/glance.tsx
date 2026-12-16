@@ -1857,7 +1857,7 @@ export function registerGlance(on: On): void {
       return { text: tr('The plan is in the side panel.') }
     }
     if (arg === 'continue') {
-      // Sent before this hook returns, which the person's consent needs; it only says Continuing once sent.
+      // Consent only counts if sent before this hook returns; it says Continuing only once the prompt is sent.
       const isSent = await sendAsUser($, CONTINUE_TEXT, () => undefined, 'Typed /glanceflow continue')
       return { text: isSent ? tr('Continuing…') : tr("Couldn't continue right now. Type: continue") }
     }

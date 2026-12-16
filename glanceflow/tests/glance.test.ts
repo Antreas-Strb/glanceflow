@@ -5553,14 +5553,6 @@ test('"continue" typed after Esc picks the same job up; a new request starts a n
   expect(shown).not.toContain('Write the page')
 })
 
-/** A job Esc stopped, its band showing Stopped. */
-async function stoppedJob($: Engine) {
-  await $.turn.start({ text: 'Build my landing page', turnId: 't1' })
-  await callTool($, { tool: PLAN, steps: ['Write the page', 'Check it'] })
-  await $.turn.complete({ answer: '', durationMs: 1, isAborted: true, turnId: 't1', reason: 'aborted' })
-  expect((await texts($, 'terminal')).join('\n')).toContain('■ Stopped')
-}
-
 // Claude Code sends a prompt from a command's hook only with the person's consent, given before the hook returns.
 // No test types a command as the person, so the kit turns it down either way: this calls the hook itself.
 test('/glanceflow continue sends the continue prompt with the person’s consent, before it says Continuing', async () => {
@@ -5568,8 +5560,9 @@ test('/glanceflow continue sends the continue prompt with the person’s consent
   registerGlance(((event: string, ...rest: unknown[]) => {
     if (event === 'command.run') run = rest.at(-1) as typeof run
   }) as unknown as On)
+  if (run === undefined) throw new Error('GlanceFlow registered no command.run hook')
   const sent: unknown[] = []
-  const said = await run!({ prompt: { submit: async (input: unknown) => void sent.push(input) } }, { args: 'continue' })
+  const said = await run({ prompt: { submit: async (input: unknown) => void sent.push(input) } }, { args: 'continue' })
   expect(sent).toEqual([{ text: 'Please continue where you left off.', asUser: true, consent: 'Typed /glanceflow continue' }])
   expect(said.text).toBe('Continuing…')
 })
@@ -5579,7 +5572,10 @@ test('a /glanceflow continue that could not be sent says so, not Continuing', as
   on('prompt.submit', () => {
     throw new Error('busy')
   })
-  await stoppedJob($)
+  await $.turn.start({ text: 'Build my landing page', turnId: 't1' })
+  await callTool($, { tool: PLAN, steps: ['Write the page', 'Check it'] })
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: true, turnId: 't1', reason: 'aborted' })
+  expect((await texts($, 'terminal')).join('\n')).toContain('■ Stopped')
 
   const said = (await $.command.run({ command: 'glanceflow', args: 'continue' } as never)) as { text: string }
   expect(said.text).toBe("Couldn't continue right now. Type: continue")
