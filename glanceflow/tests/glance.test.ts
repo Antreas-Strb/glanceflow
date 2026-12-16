@@ -3,7 +3,7 @@ import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import type { GlanceHistoryEntry, GlanceOutcome } from '../types'
 
-import { activityOf, asksQuestion, carryTokens, questionOf, isButtonsOnly, isContinueWords, liftButtons, isLatinText, isStartWords, cleanName, sentenceCase, localTimes, resetTime, fit, formatCost, formatTokens, headerDetails, ownWords, wholePieces, prettyModel, tokenNote } from '../hooks/glance'
+import { activityOf, asksQuestion, carryTokens, questionOf, isButtonsOnly, isContinueWords, liftButtons, isLatinText, isStartWords, cleanName, sentenceCase, localTimes, registerGlance, resetTime, fit, formatCost, formatTokens, headerDetails, ownWords, wholePieces, prettyModel, tokenNote } from '../hooks/glance'
 import { findSecrets, maskPrivate } from '../hooks/privacy'
 import { OTHER_WAITING_MS, OTHER_WORKING_MS, holdsForPerson, permissionWords, applyCheck, isNewerVersion, askedMergeSha, checkResult, decodeEscapes, hasMergeRoute, jobCheck, needsCheck, runsCheck, runsChangedFile, isMcpMergeAction, isModelCall, otherChats, otherChatsWords, powerShellText, runsPowerShellMerge, runsPrMerge, shellPieces, staleResumeKeys, toggled, unsafeMerge, unsafePowerShellMerge } from '../hooks/logic'
 import { dayEntries, dayFromArgument, dayKey, expiredHistoryKeys, filesNote, historyDay, historyKey, longDay, mergedEntries, paceFromHistory, sharedDayKeys, shiftDay, teamReport, weekSummary } from '../hooks/history'
@@ -5551,6 +5551,35 @@ test('"continue" typed after Esc picks the same job up; a new request starts a n
   await $.turn.start({ text: 'Add a contact form', turnId: 't3' })
   shown = (await texts($, 'terminal')).join('\n')
   expect(shown).not.toContain('Write the page')
+})
+
+// Claude Code sends a prompt from a command's hook only with the person's consent, given before the hook returns.
+// No test types a command as the person, so the kit turns it down either way: this calls the hook itself.
+test('/glanceflow continue sends the continue prompt with the person’s consent, before it says Continuing', async () => {
+  let run: ((...args: unknown[]) => Promise<{ text: string }>) | undefined
+  registerGlance(((event: string, ...rest: unknown[]) => {
+    if (event === 'command.run') run = rest.at(-1) as typeof run
+  }) as unknown as On)
+  if (run === undefined) throw new Error('GlanceFlow registered no command.run hook')
+  const sent: unknown[] = []
+  const said = await run({ prompt: { submit: async (input: unknown) => void sent.push(input) } }, { args: 'continue' })
+  expect(sent).toEqual([{ text: 'Please continue where you left off.', asUser: true, consent: 'Typed /glanceflow continue' }])
+  expect(said.text).toBe('Continuing…')
+})
+
+test('a /glanceflow continue that could not be sent says so, not Continuing', async ($, on) => {
+  world(on)
+  on('prompt.submit', () => {
+    throw new Error('busy')
+  })
+  await $.turn.start({ text: 'Build my landing page', turnId: 't1' })
+  await callTool($, { tool: PLAN, steps: ['Write the page', 'Check it'] })
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: true, turnId: 't1', reason: 'aborted' })
+  expect((await texts($, 'terminal')).join('\n')).toContain('■ Stopped')
+
+  const said = (await $.command.run({ command: 'glanceflow', args: 'continue' } as never)) as { text: string }
+  expect(said.text).toBe("Couldn't continue right now. Type: continue")
+  expect((await texts($, 'terminal')).join('\n')).toContain('■ Stopped')
 })
 
 test('the step Claude waits on says Waiting', async ($, on) => {

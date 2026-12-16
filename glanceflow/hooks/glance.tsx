@@ -881,10 +881,13 @@ const pauseJob = async ($: $) => {
   }
 }
 
-/** Sends words as the person's own message; true when sent, otherwise onFail says what to do instead. */
-const sendAsUser = async ($: $, text: string, onFail: () => unknown) => {
+/**
+ * Sends words as the person's own message; true when sent, otherwise onFail says what to do instead.
+ * `consent` names the person's act behind it: the host sends a command's prompt only with it.
+ */
+const sendAsUser = async ($: $, text: string, onFail: () => unknown, consent?: string) => {
   try {
-    await $.prompt.submit({ text, asUser: true })
+    await $.prompt.submit({ text, asUser: true, ...(consent && { consent }) })
     return true
   } catch {
     await onFail()
@@ -1854,8 +1857,9 @@ export function registerGlance(on: On): void {
       return { text: tr('The plan is in the side panel.') }
     }
     if (arg === 'continue') {
-      void continueJob($)
-      return { text: tr('Continuing…') }
+      // Consent only counts if sent before this hook returns; it says Continuing only once the prompt is sent.
+      const isSent = await sendAsUser($, CONTINUE_TEXT, () => undefined, 'Typed /glanceflow continue')
+      return { text: isSent ? tr('Continuing…') : tr("Couldn't continue right now. Type: continue") }
     }
     if (arg === 'handoff note') {
       const saved = (await $.store.get(HANDOFF_KEY)) as { note?: string } | undefined
