@@ -1375,13 +1375,132 @@ test('only the most recent saved checklists stay', () => {
   expect(staleResumeKeys([['a', 3]], 2)).toEqual([])
 })
 
-test('/glanceflow on and off set a setting, and anything else flips it', () => {
+test('/glanceflow on and off set a setting, nothing after the word flips it, and any other word is not understood', () => {
   expect(toggled('on', false)).toBe(true)
   expect(toggled('on', true)).toBe(true)
   expect(toggled('off', true)).toBe(false)
   expect(toggled('off', false)).toBe(false)
   expect(toggled('', true)).toBe(false)
   expect(toggled('', false)).toBe(true)
+  expect(toggled('of', true)).toBeNull()
+  expect(toggled('simple', false)).toBeNull()
+})
+
+/** Commands run against a store the test can read, so a change to any saved setting shows. */
+function storedWorld(on: On, toast: (text: string) => void = () => undefined) {
+  const store = new Map<string, unknown>()
+  mock.clock(on, { now: 1_000_000 })
+  on('store.get', (_, e) => ({ value: store.get(e.key) }) as never)
+  on('store.set', (_, e) => {
+    store.set(e.key, e.value)
+    return { value: undefined } as never
+  })
+  on('store.delete', (_, e) => {
+    store.delete(e.key)
+    return { value: undefined } as never
+  })
+  on('store.keys', () => ({ value: [...store.keys()] }) as never)
+  on('model.complete', () => ({ value: { isAnswered: true, text: 'Build my landing page', usage: {} } as never }))
+  on('ui.toast', (_, e) => {
+    toast((e as { text: string }).text)
+    return { value: undefined } as never
+  })
+  on('tool.call', () => ({ result: {} }) as never)
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+  on('classic.Notification', () => ({}) as never)
+  on('session.cwd', () => ({ value: '/work/landing-site' }) as never)
+  return store
+}
+
+const glanceflow = async ($: Engine, args: string) =>
+  ((await $.command.run({ command: 'glanceflow', args } as never)) as { text: string }).text
+
+test('a word /glanceflow does not know changes no setting and says so, with GlanceFlow on or off', async ($, on) => {
+  const store = storedWorld(on)
+  for (const setup of ['approve on', 'ship on', 'guard on', 'notify on', 'calm on', 'details on', 'others on', 'sound on']) await glanceflow($, setup)
+  for (const state of ['on', 'off']) {
+    await glanceflow($, state)
+    const before = JSON.stringify([...store])
+    for (const args of [
+      'simple', 'of', 'onn', 'detailed', 'calmly', 'guard of', 'guard 0', 'approve of', 'ship of', 'ship no', 'details of', 'notify x', 'others x', 'sound x', 'calm x',
+      'guardoff', 'approveoff', 'shipoff', 'shipping', 'soundtrack', 'tidyoff', 'goalie', 'goals',
+    ]) {
+      expect(await glanceflow($, args)).toContain('Nothing changed')
+      expect(JSON.stringify([...store])).toBe(before)
+    }
+  }
+  expect(await glanceflow($, 'simple')).toBe(
+    "Nothing changed: GlanceFlow doesn't know /glanceflow simple. Try /glanceflow on, /glanceflow off or /glanceflow settings.",
+  )
+  expect(await glanceflow($, 'guard of')).toBe('Nothing changed. Try /glanceflow guard on or /glanceflow guard off.')
+})
+
+test('/glanceflow tidy takes only a whole number, with at and % around it: anything else neither tidies up nor changes when', async ($, on) => {
+  const toasts: string[] = []
+  const store = storedWorld(on, text => toasts.push(text))
+  const tidyingUp = () => toasts.filter(text => text.startsWith('Saving a checkpoint')).length
+  expect(await glanceflow($, 'tidy at 60')).toBe('GlanceFlow offers to tidy up at 60% full.')
+  const before = JSON.stringify([...store])
+  for (const args of ['tidy %', 'tidy at %', 'tidy 5%0', 'tidy 0x10', 'tidy 1e1', 'tidy 60.0', 'tidy +50', 'tidy at', 'tidy 50 %%', 'tidy 100']) {
+    expect(await glanceflow($, args)).toBe('Try /glanceflow tidy, /glanceflow tidy at 50 or /glanceflow tidy off.')
+    expect(JSON.stringify([...store])).toBe(before)
+  }
+  expect(tidyingUp()).toBe(0)
+
+  expect(await glanceflow($, 'tidy 70')).toBe('GlanceFlow offers to tidy up at 70% full.')
+  expect(await glanceflow($, 'tidy at 50%')).toBe('GlanceFlow offers to tidy up at 50% full.')
+  expect(await glanceflow($, 'tidy off')).toBe('GlanceFlow will not offer to tidy up.')
+  expect(await glanceflow($, 'tidy')).toBe('Saving a checkpoint, then tidying up the chat.')
+  expect(tidyingUp()).toBe(1)
+})
+
+test('a mistyped /glanceflow word leaves the checklist, the plan wait and the password guard on', async ($, on) => {
+  world(on)
+  let entered = 0
+  on('prompt.submit', (_, e) => {
+    entered += 1
+    return { text: e.text }
+  })
+  await glanceflow($, 'approve on')
+  await $.turn.start({ text: 'Build my landing page', turnId: 't1' })
+  await callTool($, { tool: PLAN, steps: ['Write it', 'Check it'] })
+  for (const args of ['simple', 'of', 'approve of', 'guard of', 'ship of']) await glanceflow($, args)
+
+  const shown = (await texts($, 'terminal')).join('\n')
+  expect(shown).toContain('Write it')
+  expect(shown).toContain('▶ Start')
+  expect(shown).not.toContain('GlanceFlow: Off')
+  const held = await $.prompt.submit({ text: `log in with password: ${SAMPLE_PASSWORD}`, wait: false, origin: { kind: 'composer' } } as never)
+  expect((held as { drop?: string }).drop).toContain('password')
+  expect(entered).toBe(0)
+})
+
+test('/glanceflow, /glanceflow on and off, and each setting with on, off or nothing after it still work', async ($, on) => {
+  const store = storedWorld(on)
+  expect(await glanceflow($, 'off')).toBe('GlanceFlow is off.')
+  expect(await glanceflow($, '')).toBe('GlanceFlow is on.')
+  expect(await glanceflow($, '')).toBe('GlanceFlow is off.')
+  expect(await glanceflow($, ' ON ')).toBe('GlanceFlow is on.')
+  expect(await glanceflow($, 'details')).toBe('GlanceFlow details are on.')
+  expect(await glanceflow($, 'details off')).toBe('GlanceFlow details are off.')
+  expect(await glanceflow($, 'guard off')).toContain('password guard is off')
+  expect(await glanceflow($, 'guard')).toContain('password guard is on')
+  expect(await glanceflow($, 'approve on')).toContain('waits')
+  expect(await glanceflow($, 'ship on')).toContain('Ship it')
+  expect(await glanceflow($, 'ship off')).toBe('Ship it is off. Finished jobs stay on their branch.')
+  expect(await glanceflow($, 'others names')).toContain('names another chat')
+  expect(await glanceflow($, 'sound voice')).toContain('voice are on')
+  expect(await glanceflow($, 'sound')).toBe('Sounds are off.')
+  expect(await glanceflow($, 'notify on')).toContain('notices are on')
+  expect(await glanceflow($, 'calm on')).toBe('Calm mode is on: nothing moves, statuses are bold.')
+  expect(await glanceflow($, 'tidy at 60')).toBe('GlanceFlow offers to tidy up at 60% full.')
+  expect(await glanceflow($, 'language en')).toBe('GlanceFlow speaks English now.')
+  expect(await glanceflow($, 'goal Keep sign-ups working')).toContain('Keep sign-ups working')
+  expect(await glanceflow($, 'goal off')).toBe('The goal for this project is cleared.')
+  expect(store.get('glanceGuard')).toBe(true)
+  expect(store.get('glanceShip')).toBe(false)
+  expect(store.get('glanceCalm')).toBe(true)
 })
 
 test("each finished job is saved, and /glanceflow history shows the day's jobs for this project", async ($, on) => {
