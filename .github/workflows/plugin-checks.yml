@@ -32,3 +32,27 @@ jobs:
       - name: Typecheck
         # Against the Claude Code declarations copied into .github/types (see THIRD-PARTY-NOTICES.md).
         run: npx --yes --package typescript@5.7.3 tsc -p .github/typecheck.tsconfig.json
+  plugin-checks-latest:
+    # Optional: the newest Claude Code release, so a host change shows up before users hit it.
+    runs-on: ubuntu-latest
+    env:
+      # Keep the version installed below for the whole run.
+      DISABLE_AUTOUPDATER: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install latest Claude Code
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash -s latest
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Claude Code version
+        run: claude --version
+      - name: Validate marketplace
+        run: claude plugin validate .
+      - name: Validate plugin
+        run: claude plugin validate glanceflow
+      - name: Host tests
+        run: claude plugin test glanceflow
+      # No typecheck here: the host writes its own declarations only when a session loads the mod,
+      # and .github/types holds 2.1.318's, which would not be this host's.
