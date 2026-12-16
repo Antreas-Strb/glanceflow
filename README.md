@@ -194,7 +194,7 @@ The steps follow the finish flow of [Ponytail](https://github.com/DietrichGebert
 | `/glanceflow goal <what you want>` | Sets a standing goal for this project; Claude plans each job toward it |
 | `/glanceflow goal`, `/glanceflow goal off` | Says what the goal is, or clears it |
 
-A word GlanceFlow doesn't know changes nothing, and GlanceFlow says so. `/glanceflow tidy at` takes a whole number up to 95, such as `60` or `60%`; anything else changes nothing.
+A word GlanceFlow doesn't know changes nothing, and GlanceFlow says so. `/glanceflow tidy at` takes a whole number up to 95, such as `60` or `60%`, or `off`; anything else changes nothing.
 
 The button above the prompt cycles Simple, Details and Off; in the Desktop app the View menu at the top right picks Simple, Detailed or Off.
 
