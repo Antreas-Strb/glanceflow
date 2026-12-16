@@ -94,7 +94,7 @@ The button above the prompt cycles **Simple → Details → Off**; in the Deskto
 
 ## Pause and Continue
 
-Under the checklist, **‖ Pause** stops Claude while it works, and **▶ Continue** picks the same job up again, with nothing to type. Continue also shows after Esc, when Claude got stuck, or when it is waiting with steps left; in the Desktop app, after Claude got stuck it reads **Try again**, or **Check again** at a usage limit. The header says **‖ Paused** after Pause and **■ Stopped** after Esc. `/glanceflow pause` and `/glanceflow continue` do the same, and so does typing "continue" (or "συνέχισε") after Esc: the same job picks up, plan and all.
+Under the checklist, **‖ Pause** stops Claude while it works, and **▶ Continue** picks the same job up again, with nothing to type. Continue also shows after Esc, when Claude got stuck, or when it is waiting with steps left; in the Desktop app, after Claude got stuck it reads **Try again**, or **Check again** at a usage limit. The header says **‖ Paused** after Pause and **■ Stopped** after Esc. `/glanceflow pause` and `/glanceflow continue` do the same, and so does typing "continue" (or "συνέχισε") after Esc: the same job picks up, plan and all. `/glanceflow continue` sends it for you on Claude Code 2.1.334 and later; 2.1.334 is the earliest version it was checked on. On 2.1.288 and 2.1.296, Claude Code doesn't let a mod send it: GlanceFlow says `Couldn't continue right now. Type: continue`, and typing "continue" picks the same job up. Versions from 2.1.297 to 2.1.333 weren't checked.
 
 The checklist also survives closing Claude Code: resume the chat (`claude --resume`, or reopen it in the Desktop app) and it comes back as you left it. Work that was under way shows as **‖ Paused**, so **▶ Continue** picks it up; a plan waiting for Start still waits. GlanceFlow keeps the last 20 chats this way.
 
@@ -193,6 +193,8 @@ The steps follow the finish flow of [Ponytail](https://github.com/DietrichGebert
 | `/glanceflow ship` | Ships now: cleanup, commit, pull request, merge once you approve |
 | `/glanceflow goal <what you want>` | Sets a standing goal for this project; Claude plans each job toward it |
 | `/glanceflow goal`, `/glanceflow goal off` | Says what the goal is, or clears it |
+
+A word GlanceFlow doesn't know changes nothing, and GlanceFlow says so. `/glanceflow tidy at` takes a whole number up to 95, such as `60` or `60%`; anything else changes nothing.
 
 The button above the prompt cycles Simple, Details and Off; in the Desktop app the View menu at the top right picks Simple, Detailed or Off.
 
