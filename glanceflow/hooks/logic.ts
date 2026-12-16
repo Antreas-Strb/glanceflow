@@ -1485,8 +1485,9 @@ export const reportOf = (view: GlanceHistoryView) =>
       ? teamReport({ ...view, entries: view.weekEntries }, 'week')
       : teamReport(view)
 
-/** The value that `/glanceflow <setting> on` or `off` asks for. With neither word, the opposite of the current value. */
-export const toggled = (choice: string, current: boolean) => (choice === 'on' ? true : choice === 'off' ? false : !current)
+/** The value that `/glanceflow <setting> on` or `off` asks for. With nothing after it, the opposite of the current value; null for any other word. */
+export const toggled = (choice: string, current: boolean) =>
+  choice === 'on' ? true : choice === 'off' ? false : choice === '' ? !current : null
 
 /** A chat's checklist as kept for when the chat is resumed, and for the other chats to see; `isOpen` until it ends. */
 export type SavedChecklist = { at: number; list: GlanceChecklist; isOpen?: boolean }

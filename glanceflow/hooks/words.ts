@@ -310,6 +310,13 @@ export const GREEK: Readonly<Record<string, string>> = {
   'Sounds and voice are on: you will hear when Claude needs you, gets stuck or finishes a long job.': 'Οι ήχοι και η φωνή είναι ενεργοί: θα ακούς όταν το Claude σε χρειάζεται, κολλάει ή τελειώνει μια μεγάλη δουλειά.',
   'Sounds are on: a chime when Claude needs you, gets stuck or finishes a long job.': 'Οι ήχοι είναι ενεργοί: ένα κουδούνισμα όταν το Claude σε χρειάζεται, κολλάει ή τελειώνει μια μεγάλη δουλειά.',
   'Try /glanceflow language el or /glanceflow language en.': 'Δοκίμασε /glanceflow language el ή /glanceflow language en.',
+  'Nothing changed. Try /glanceflow {0} on or /glanceflow {0} off.': 'Δεν άλλαξε τίποτα. Δοκίμασε /glanceflow {0} on ή /glanceflow {0} off.',
+  'Nothing changed. Try /glanceflow sound on, /glanceflow sound voice or /glanceflow sound off.':
+    'Δεν άλλαξε τίποτα. Δοκίμασε /glanceflow sound on, /glanceflow sound voice ή /glanceflow sound off.',
+  'Nothing changed. Try /glanceflow others on, /glanceflow others names or /glanceflow others off.':
+    'Δεν άλλαξε τίποτα. Δοκίμασε /glanceflow others on, /glanceflow others names ή /glanceflow others off.',
+  "Nothing changed: GlanceFlow doesn't know /glanceflow {0}. Try /glanceflow on, /glanceflow off or /glanceflow settings.":
+    'Δεν άλλαξε τίποτα: το GlanceFlow δεν ξέρει το /glanceflow {0}. Δοκίμασε /glanceflow on, /glanceflow off ή /glanceflow settings.',
   'GlanceFlow speaks English now.': 'Το GlanceFlow μιλάει πλέον Ελληνικά.',
   'Calm mode is on: nothing moves, statuses are bold.': 'Η ήρεμη λειτουργία είναι ενεργή: τίποτα δεν κινείται, οι καταστάσεις είναι με έντονα.',
   'Calm mode is off.': 'Η ήρεμη λειτουργία είναι ανενεργή.',

@@ -1711,10 +1711,15 @@ export function registerGlance(on: On): void {
     return next(e)
   })
 
+  // A word after a setting that is not on or off changes nothing: a typo never turns a safeguard off.
+  const onOffHint = (word: string) => tr('Nothing changed. Try /glanceflow {0} on or /glanceflow {0} off.', word)
   on('command.run', { command: ['glanceflow'] }, async ($, e) => {
     const arg = e.args.trim().toLowerCase()
     if (arg.startsWith('sound')) {
       const choice = arg.slice('sound'.length).trim()
+      if (!['', 'on', 'voice', 'off'].includes(choice)) {
+        return { text: tr('Nothing changed. Try /glanceflow sound on, /glanceflow sound voice or /glanceflow sound off.') }
+      }
       const current = await read($, soundAtom)
       const mode = choice === 'voice' ? 'voice' : choice === 'off' ? 'off' : choice === 'on' || current === 'off' ? 'chime' : 'off'
       await setSound($, mode)
@@ -1736,12 +1741,15 @@ export function registerGlance(on: On): void {
     }
     if (arg.startsWith('calm')) {
       const choice = arg.slice('calm'.length).trim()
-      await setCalm($, toggled(choice, await read($, calmAtom)))
+      const isOn = toggled(choice, await read($, calmAtom))
+      if (isOn === null) return { text: onOffHint('calm') }
+      await setCalm($, isOn)
       return { text: isCalmMode ? tr('Calm mode is on: nothing moves, statuses are bold.') : tr('Calm mode is off.') }
     }
     if (arg.startsWith('guard')) {
       const choice = arg.slice('guard'.length).trim()
       const isOn = toggled(choice, await read($, guardAtom))
+      if (isOn === null) return { text: onOffHint('guard') }
       await setGuard($, isOn)
       return {
         text: isOn
@@ -1761,6 +1769,7 @@ export function registerGlance(on: On): void {
     if (arg.startsWith('notify')) {
       const choice = arg.slice('notify'.length).trim()
       const isOn = toggled(choice, await read($, noticeAtom))
+      if (isOn === null) return { text: onOffHint('notify') }
       await setNotice($, isOn)
       return {
         text: isOn
@@ -1775,12 +1784,16 @@ export function registerGlance(on: On): void {
         return { text: tr('The band names another chat on this computer that needs you.') }
       }
       const isOn = toggled(choice, await read($, showsOthersAtom))
+      if (isOn === null) {
+        return { text: tr('Nothing changed. Try /glanceflow others on, /glanceflow others names or /glanceflow others off.') }
+      }
       await setOthers($, isOn, false)
       return { text: isOn ? tr('The band says how many other chats need you, without their names.') : tr('The band no longer mentions other chats.') }
     }
     if (arg.startsWith('approve')) {
       const choice = arg.slice('approve'.length).trim()
       const isOn = toggled(choice, await read($, approveAtom))
+      if (isOn === null) return { text: onOffHint('approve') }
       await setApprove($, isOn)
       return {
         text: isOn
@@ -1795,6 +1808,7 @@ export function registerGlance(on: On): void {
         return { text: tr('Shipping on GitHub…') }
       }
       const isOn = toggled(choice, await read($, shipOnGithubAtom))
+      if (isOn === null) return { text: onOffHint('ship') }
       await setShipOnGithub($, isOn)
       return {
         text: isOn
@@ -1894,11 +1908,20 @@ export function registerGlance(on: On): void {
     if (arg.startsWith('details')) {
       const choice = arg.slice('details'.length).trim()
       const isDetailed = toggled(choice, (await read($, detailAtom)) === 'detailed')
+      if (isDetailed === null) return { text: onOffHint('details') }
       await setDetail($, isDetailed)
 
       return { text: isDetailed ? tr('GlanceFlow details are on.') : tr('GlanceFlow details are off.') }
     }
     const isEnabled = toggled(arg, await read($, enabledAtom))
+    if (isEnabled === null) {
+      return {
+        text: tr(
+          "Nothing changed: GlanceFlow doesn't know /glanceflow {0}. Try /glanceflow on, /glanceflow off or /glanceflow settings.",
+          e.args.trim(),
+        ),
+      }
+    }
     await setEnabled($, isEnabled)
 
     return { text: isEnabled ? tr('GlanceFlow is on.') : tr('GlanceFlow is off.') }
