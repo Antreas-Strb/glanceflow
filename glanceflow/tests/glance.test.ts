@@ -1406,6 +1406,7 @@ function storedWorld(on: On) {
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
   on('classic.Notification', () => ({}) as never)
+  on('session.cwd', () => ({ value: '/work/landing-site' }) as never)
   return store
 }
 
@@ -1418,7 +1419,10 @@ test('a word /glanceflow does not know changes no setting and says so, with Glan
   for (const state of ['on', 'off']) {
     await glanceflow($, state)
     const before = JSON.stringify([...store])
-    for (const args of ['simple', 'of', 'onn', 'detailed', 'calmly', 'guard of', 'guard 0', 'approve of', 'ship of', 'ship no', 'details of', 'notify x', 'others x', 'sound x', 'calm x']) {
+    for (const args of [
+      'simple', 'of', 'onn', 'detailed', 'calmly', 'guard of', 'guard 0', 'approve of', 'ship of', 'ship no', 'details of', 'notify x', 'others x', 'sound x', 'calm x',
+      'guardoff', 'approveoff', 'shipoff', 'shipping', 'soundtrack', 'tidyoff', 'goalie', 'goals',
+    ]) {
       expect(await glanceflow($, args)).toContain('Nothing changed')
       expect(JSON.stringify([...store])).toBe(before)
     }
@@ -1470,7 +1474,11 @@ test('/glanceflow, /glanceflow on and off, and each setting with on, off or noth
   expect(await glanceflow($, 'calm on')).toBe('Calm mode is on: nothing moves, statuses are bold.')
   expect(await glanceflow($, 'tidy at 60')).toBe('GlanceFlow offers to tidy up at 60% full.')
   expect(await glanceflow($, 'language en')).toBe('GlanceFlow speaks English now.')
-  expect(store.size).toBeGreaterThan(0)
+  expect(await glanceflow($, 'goal Keep sign-ups working')).toContain('Keep sign-ups working')
+  expect(await glanceflow($, 'goal off')).toBe('The goal for this project is cleared.')
+  expect(store.get('glanceGuard')).toBe(true)
+  expect(store.get('glanceShip')).toBe(false)
+  expect(store.get('glanceCalm')).toBe(true)
 })
 
 test("each finished job is saved, and /glanceflow history shows the day's jobs for this project", async ($, on) => {

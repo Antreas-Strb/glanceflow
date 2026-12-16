@@ -1715,7 +1715,9 @@ export function registerGlance(on: On): void {
   const onOffHint = (word: string) => tr('Nothing changed. Try /glanceflow {0} on or /glanceflow {0} off.', word)
   on('command.run', { command: ['glanceflow'] }, async ($, e) => {
     const arg = e.args.trim().toLowerCase()
-    if (arg.startsWith('sound')) {
+    // Whole words only: `guardoff` or `goalie` is not a command, so it can't turn a safeguard off or set a goal.
+    const command = arg.split(/\s+/)[0]
+    if (command === 'sound') {
       const choice = arg.slice('sound'.length).trim()
       if (!['', 'on', 'voice', 'off'].includes(choice)) {
         return { text: tr('Nothing changed. Try /glanceflow sound on, /glanceflow sound voice or /glanceflow sound off.') }
@@ -1732,21 +1734,21 @@ export function registerGlance(on: On): void {
               : tr('Sounds are on: a chime when Claude needs you, gets stuck or finishes a long job.'),
       }
     }
-    if (arg.startsWith('language')) {
+    if (command === 'language') {
       const choice = arg.slice('language'.length).trim()
       const next: Lang | null = /^(el|greek|ελληνικά)$/.test(choice) ? 'el' : /^(en|english)$/.test(choice) ? 'en' : null
       if (next === null) return { text: tr('Try /glanceflow language el or /glanceflow language en.') }
       await setLanguage($, next)
       return { text: tr('GlanceFlow speaks English now.') }
     }
-    if (arg.startsWith('calm')) {
+    if (command === 'calm') {
       const choice = arg.slice('calm'.length).trim()
       const isOn = toggled(choice, await read($, calmAtom))
       if (isOn === null) return { text: onOffHint('calm') }
       await setCalm($, isOn)
       return { text: isCalmMode ? tr('Calm mode is on: nothing moves, statuses are bold.') : tr('Calm mode is off.') }
     }
-    if (arg.startsWith('guard')) {
+    if (command === 'guard') {
       const choice = arg.slice('guard'.length).trim()
       const isOn = toggled(choice, await read($, guardAtom))
       if (isOn === null) return { text: onOffHint('guard') }
@@ -1766,7 +1768,7 @@ export function registerGlance(on: On): void {
       await update($, tourAtom, () => 0)
       return { text: tr('The welcome shows above the prompt: press Next to go through it.') }
     }
-    if (arg.startsWith('notify')) {
+    if (command === 'notify') {
       const choice = arg.slice('notify'.length).trim()
       const isOn = toggled(choice, await read($, noticeAtom))
       if (isOn === null) return { text: onOffHint('notify') }
@@ -1777,7 +1779,7 @@ export function registerGlance(on: On): void {
           : tr('Desktop notices are off.'),
       }
     }
-    if (arg.startsWith('others')) {
+    if (command === 'others') {
       const choice = arg.slice('others'.length).trim()
       if (choice === 'names') {
         await setOthers($, true, true)
@@ -1790,7 +1792,7 @@ export function registerGlance(on: On): void {
       await setOthers($, isOn, false)
       return { text: isOn ? tr('The band says how many other chats need you, without their names.') : tr('The band no longer mentions other chats.') }
     }
-    if (arg.startsWith('approve')) {
+    if (command === 'approve') {
       const choice = arg.slice('approve'.length).trim()
       const isOn = toggled(choice, await read($, approveAtom))
       if (isOn === null) return { text: onOffHint('approve') }
@@ -1801,7 +1803,7 @@ export function registerGlance(on: On): void {
           : tr('Claude starts right after laying out its plan.'),
       }
     }
-    if (arg.startsWith('ship')) {
+    if (command === 'ship') {
       const choice = arg.slice('ship'.length).trim()
       if (choice === '') {
         void shipIt($)
@@ -1825,7 +1827,7 @@ export function registerGlance(on: On): void {
 
       return { text: opened?.isPlaced ? summary[2] ?? summary[0]! : summary.join('\n') }
     }
-    if (arg.startsWith('history')) {
+    if (command === 'history') {
       const day = dayFromArgument(arg.slice('history'.length), await now($))
       if (day === null) {
         return { text: tr('Try /glanceflow history, /glanceflow history yesterday or /glanceflow history 2026-10-06.') }
@@ -1844,7 +1846,7 @@ export function registerGlance(on: On): void {
       await pauseJob($)
       return { text: tr('Paused.') }
     }
-    if (arg.startsWith('tidy')) {
+    if (command === 'tidy') {
       const choice = arg.slice('tidy'.length).trim().replace(/^at\s+/, '').replace('%', '')
       if (choice === '') {
         void tidyUp($)
@@ -1885,7 +1887,7 @@ export function registerGlance(on: On): void {
       void startFreshChat($)
       return { text: tr('Starting a fresh chat from a handoff note…') }
     }
-    if (arg.startsWith('goal')) {
+    if (command === 'goal') {
       // arg is lowercased: the goal keeps the person's own spelling.
       const text = e.args.trim().slice('goal'.length).trim()
       const key = `${GOAL_PREFIX}${await $.session.cwd()}`
@@ -1905,7 +1907,7 @@ export function registerGlance(on: On): void {
       await $.store.set(key, goal)
       return { text: tr('The goal for this project: {0}. Claude plans each new job toward it.', goal) }
     }
-    if (arg.startsWith('details')) {
+    if (command === 'details') {
       const choice = arg.slice('details'.length).trim()
       const isDetailed = toggled(choice, (await read($, detailAtom)) === 'detailed')
       if (isDetailed === null) return { text: onOffHint('details') }
