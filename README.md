@@ -4,11 +4,21 @@
 [![reach](https://raw.githubusercontent.com/karanb192/awesome-claude-code-mods/main/badges/Antreas-Strb--glanceflow--glanceflow-reach.svg)](https://mods.aidojo.si/mods/Antreas-Strb--glanceflow--glanceflow/)
 [![validates](https://raw.githubusercontent.com/karanb192/awesome-claude-code-mods/main/badges/Antreas-Strb--glanceflow--glanceflow-validates.svg)](https://mods.aidojo.si/mods/Antreas-Strb--glanceflow--glanceflow/)
 
-**See what Claude is doing, at a glance.** A calm checklist above the prompt: the plan, the step Claude is on, how far along it is, and a clear signal when Claude needs you.
+**See what Claude is doing, at a glance.** GlanceFlow adds a calm checklist above the prompt in Claude Code, in the terminal and the Desktop app's Code tab.
 
-![GlanceFlow in the Claude Desktop app: the plan fills in as Claude works, Needs you shows Claude's question, and the job carries on to All done](docs/glance-demo.gif)
+**See what's happening.** The plan in plain words, the step Claude is on and how far along it is.
 
-<sub>A scripted job: the checklist is drawn by GlanceFlow 0.24.6 itself; the window and the notice around it are illustrative.</sub>
+![The checklist while Claude works: Working, 0 of 4 steps done, the first step's bar with time left, and Pause](docs/glance-working.png)
+
+**Know when Claude needs you.** When Claude asks you something or waits for your OK, the checklist says **Needs you** and shows what it needs.
+
+![The checklist says Needs you and shows Claude's question: which sample text the test should use](docs/glance-needs-you.png)
+
+**Know when it's really done.** **All done** shows once the whole job has finished, not after each step. It says how long the job took and, for code the job changed, whether it was tested, failed its tests or wasn't tested. It shows what happened; it doesn't check Claude's work for you.
+
+![The checklist says All done with the job's name, tested, and how long it took, with every step checked off](docs/glance-all-done.png)
+
+<sub>Real captures of GlanceFlow 0.34.2 in the Claude Desktop app's Code tab (Details view), for a sample job.</sub>
 
 ## Install
 
@@ -48,9 +58,7 @@ The button above the prompt cycles **Simple → Details → Off**; in the Deskto
   - what each job cost, e.g. `$0.42`, where Claude Code keeps a cost (pay-as-you-go API use); the History panel shows it per job and per day
 - **Off**: Claude Code as usual. Only the password guard stays on (it has its own switch in ⚙ Settings).
 
-![GlanceFlow in Details in the Desktop app: how long each finished step took, the current step's bar with time left, and a Haiku helper under its step](docs/glance-details.png)
-
-<sub>Drawn by GlanceFlow 0.24.6 itself, as the Desktop app shows it, for a sample job. The tool rows in the chat above the checklist are not shown here.</sub>
+The pictures at the top show Details in the Desktop app.
 
 ## What you get
 
@@ -88,9 +96,15 @@ The button above the prompt cycles **Simple → Details → Off**; in the Deskto
 
 ## What each status means
 
-![Each status GlanceFlow shows in the Desktop app, from Working to All done, with what it means and what to do](docs/glance-states.png)
-
-<sub>Drawn by GlanceFlow 0.24.6 itself, as the Desktop app shows each header, for a sample job; the line under each says what it means.</sub>
+| Status | What it means | What to do |
+|---|---|---|
+| **Working** | Claude is on a step. | Nothing. |
+| **Needs you** | Claude asked you something, wants your OK for a step, or finished a turn with steps left. The line says which. | Answer in the chat, or reply in the box below. |
+| **Stuck** | Claude can't go on right now. The step says why. | **Try again**, or **Check again** at a usage limit. |
+| **Paused** | You pressed Pause. | **Continue** picks the same job up again. |
+| **Stopped** | You pressed Esc. | **Continue** picks the same job up again. |
+| **Still working in the background** | Claude answered; its helpers still run. | Nothing. |
+| **All done** | The whole job finished. | Look at the result. |
 
 ## Pause and Continue
 
@@ -102,33 +116,33 @@ The checklist also survives closing Claude Code: resume the chat (`claude --resu
 
 **▤ Plan** under the checklist (or `/glanceflow plan`) opens the whole plan in a side panel, with what the checklist has no room for: when the job started and about when it will be done, every step however long the plan, with long names shown whole, what each finished step got done and how long it took, about how long each step still to come should take, what Claude is doing now in its own words, and every helper. In Details it adds the command or file Claude is working on, tokens per step, the job's cost and plan usage. It stays live while Claude works, so the checklist above the prompt can stay short.
 
-![The Plan panel in the Desktop app: every step with what it got done and its time, what Claude is doing now, the files it changed and a helper at work](docs/glanceflow-plan.png)
+![The Plan panel in the Desktop app for a finished job: when it started and finished, 4 of 4 steps done, each step's time and the files it added or changed](docs/glanceflow-plan.png)
 
-<sub>Drawn by GlanceFlow 0.24.6 itself, as the Desktop app shows it, for a sample job.</sub>
+<sub>A real capture of GlanceFlow 0.34.2 in the Claude Desktop app, for the sample job above.</sub>
 
 ## Settings
 
 **⚙ Settings** under the checklist (or `/glanceflow settings`) puts every choice in one panel. Each shows what is picked and a line on what that choice does: the view (Simple, Details or Off), sounds (with ▶ Play it to hear them), desktop notices, other chats (the band says how many other chats on this computer need you, from any project, without their names; pick **With names** or `/glanceflow others names` to see which, and `/glanceflow others off` to hide the line), calm mode, whether to approve the plan first, the password guard, and when to tidy up the chat (never, or at 40, 50, 60 or 75% full), with a **Tidy up now** button. Changes apply right away and stay for your next chats.
 
-![The Settings panel in the Desktop app: a menu for each choice, from the view and sounds to the password guard and when to tidy up](docs/glanceflow-settings.png)
+![The Settings panel in the Desktop app: a menu for each choice with a line on what it does, from the view and sounds to the password guard and when to tidy up](docs/glanceflow-settings.png)
 
-<sub>Drawn by GlanceFlow 0.24.6 itself, as the Desktop app shows it, for a sample job.</sub>
+<sub>A real capture of GlanceFlow 0.34.2 in the Claude Desktop app, for the sample job above.</sub>
 
 ## History for a retro
 
 **≣ History** under the checklist (or `/glanceflow history`) opens a side panel with today's jobs in this project: when each started, how it ended (done, stopped or stuck), steps done, how long it took and its tokens, the files it added or changed, with the day's totals at the bottom.
 
-![The History panel in the Desktop app: the day's jobs with start time, outcome, steps, time and files changed, the day picker and the totals](docs/glance-history.png)
+![The History panel in the Desktop app: today's job with its start time, steps, time and files, the day picker, the day's totals, Day report and All projects this week](docs/glance-history.png)
 
-<sub>Drawn by GlanceFlow 0.24.6 itself, as the Desktop app shows it, for a sample job.</sub>
+<sub>A real capture of GlanceFlow 0.34.2 in the Claude Desktop app, for the sample job above.</sub>
 
 In the panel, **◀ Earlier**, the day drop-down, **Later ▶** and **Today** move between days (**Previous day** and **Next day** in the Desktop app) (or type `/glanceflow history yesterday`, `/glanceflow history 2026-10-06`). The history stays on this computer and keeps 30 days.
 
 **Team report** turns the day into a short update in plain words for the team, a manager or a CEO, and copies it to paste into Slack, Teams or an email: what got done (step by step, in Claude's words), what is still open and what is next, what needs a decision, and the time spent. **This week** switches it to the 7 days up to the day picked, for a weekly update or a retro. In the Desktop app the buttons read **Day report** and **Week report**. No tokens, models or file names, and quick questions are left out.
 
-![The Team report in the Desktop app: what got done, what is still open and the time spent, with Copy report](docs/glance-team-report.png)
+![The day report in the Desktop app: what got done, step by step, and the time spent, with Copy report](docs/glance-team-report.png)
 
-<sub>Drawn by GlanceFlow 0.24.6 itself, as the Desktop app shows it, for a sample job.</sub>
+<sub>A real capture of GlanceFlow 0.34.2 in the Claude Desktop app, for the sample job above.</sub>
 
 **Your week** (or `/glanceflow week`; **All projects this week** in the Desktop app) is a short summary just for you, across every project: how many steps Claude checked off in how many tasks, the time at work, your busiest day and the biggest tasks. It covers the 7 days up to the day picked and is copied, ready to keep or share.
 
