@@ -99,9 +99,9 @@ The pictures at the top show Details in the Desktop app.
 | Status | What it means | What to do |
 |---|---|---|
 | **Working** | Claude is on a step. | Nothing. |
-| **Needs you** | Claude asked you something, wants your OK for a step, or finished a turn with steps left. The line says which. | Answer in the chat, or reply in the box below. |
-| **Stuck** | Claude can't go on right now. The step says why. | **Try again**, or **Check again** at a usage limit. |
-| **Paused** | You pressed Pause. | **Continue** picks the same job up again. |
+| **Needs you** | Claude asked you something, wants your OK for a step or its plan, or finished a turn with steps left. The line says which. | Answer in the chat, press **Start** for a plan, or reply in the box below. |
+| **Stuck** | Claude can't go on right now, or has sent no news for 3 minutes. The step says why. | **Continue** (**Try again**, or **Check again** at a usage limit, in the Desktop app). After 3 quiet minutes, press Esc or give it a little longer. |
+| **Paused** | You pressed Pause, or reopened a chat whose job was under way. | **Continue** picks the same job up again. |
 | **Stopped** | You pressed Esc. | **Continue** picks the same job up again. |
 | **Still working in the background** | Claude answered; its helpers still run. | Nothing. |
 | **All done** | The whole job finished. | Look at the result. |
@@ -126,7 +126,7 @@ The checklist also survives closing Claude Code: resume the chat (`claude --resu
 
 ![The Settings panel in the Desktop app: a menu for each choice with a line on what it does, from the view and sounds to the password guard and when to tidy up](docs/glanceflow-settings.png)
 
-<sub>A real capture of GlanceFlow 0.34.2 in the Claude Desktop app, for the sample job above.</sub>
+<sub>A real capture of GlanceFlow 0.34.2 in the Claude Desktop app, with the choices on the computer it was taken on. The password guard is on by default.</sub>
 
 ## History for a retro
 
