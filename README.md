@@ -225,7 +225,7 @@ The button above the prompt cycles Simple, Details and Off; in the Desktop app t
 
 ## Questions and ideas
 
-Ask a question, suggest a feature or show how you use it in [Discussions](https://github.com/Antreas-Strb/glanceflow/discussions). For a clear bug, [open an issue](https://github.com/Antreas-Strb/glanceflow/issues/new).
+Tell us what you use GlanceFlow for, what's missing and how you found it in [Help shape GlanceFlow](https://github.com/Antreas-Strb/glanceflow/discussions/104). Ask a question, suggest a feature or show how you use it in [Discussions](https://github.com/Antreas-Strb/glanceflow/discussions). For a bug you can reproduce, [open an issue](https://github.com/Antreas-Strb/glanceflow/issues/new/choose).
 
 ## Credits
 
