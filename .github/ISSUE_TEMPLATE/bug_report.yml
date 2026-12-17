@@ -1,0 +1,49 @@
+name: Bug report
+description: Something GlanceFlow does wrong that you can reproduce.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. For feedback, ideas or questions, use [Help shape GlanceFlow](https://github.com/Antreas-Strb/glanceflow/discussions/104) or [Discussions](https://github.com/Antreas-Strb/glanceflow/discussions) instead.
+
+        **This page is public.** Leave out passwords, API keys, tokens, private code, client names and personal details, and crop screenshots.
+  - type: input
+    id: claude-version
+    attributes:
+      label: Claude Code version
+      description: The output of `claude --version`.
+      placeholder: 2.1.351
+    validations:
+      required: true
+  - type: input
+    id: glanceflow-version
+    attributes:
+      label: GlanceFlow version
+      description: Shown under Version in GlanceFlow's Settings.
+      placeholder: 0.34.2
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Terminal
+        - Desktop app (Code tab)
+        - Both
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Ask Claude to …
+        2. Press …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected and what happened
+    validations:
+      required: true

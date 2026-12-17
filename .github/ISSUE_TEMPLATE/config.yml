@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Feedback and ideas
+    url: https://github.com/Antreas-Strb/glanceflow/discussions/104
+    about: Tell us what you use, what's missing and how you found GlanceFlow.
+  - name: Questions
+    url: https://github.com/Antreas-Strb/glanceflow/discussions/categories/q-a
+    about: Not sure how something works? Ask in Q&A.
