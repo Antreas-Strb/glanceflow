@@ -34,6 +34,14 @@ const ASSIGNMENT =
 const PHRASE =
   /(?<!\p{L})((?:password|passcode|passphrase|pin|κωδικ[όο]ς(?: πρόσβασης)?|συνθηματικ[όο])(?:\s+(?:μου|is|my))?\s*(?:is|είναι|ειναι|=|:)\s*["']?)([^\s"']{4,})/giu
 
+// "mein Passwort lautet X", "Adminpasswort: X": German builds compounds, and has its own pattern so the one above stays.
+const GERMAN_PHRASE =
+  /(?<!\p{L})((?:(?:mein|unser|dein)e?\s+)?\p{L}{0,20}(?:passwort|kennwort)(?:\s+(?:ist|lautet)(?!\p{L})\s*:?|\s*[=:])\s*["']?)([^\s"']{4,})/giu
+
+/** "Das Passwort ist falsch" is prose: without "mein" or a colon, a German password needs a digit or a symbol. */
+const isGermanSecret = (head: string, value: string) =>
+  /^(?:mein|unser|dein)|[=:]\s*["']?$/iu.test(head) || /[^\p{L}-]/u.test(value.replace(/^[(*“„…]+|[).,!?;:*“”…]+$/gu, '')) && !/^\d+-\p{L}+[).,!?]*$/u.test(value)
+
 /** A plain word after "auth:" or "OAuth:" is a setting; a key has a digit, a symbol or length. */
 const isCredential = (name: string, value: string) =>
   /pass|secret/i.test(name) || /[^\p{L}_-]/u.test(value) || value.length >= 16
@@ -78,6 +86,7 @@ export function findSecrets(text: string): string[] {
   if (SECRET_PATTERNS.some(re => new RegExp(re.source, re.flags).test(text))) kinds.add('a key or token')
   if (matches(ASSIGNMENT, text).some(m => isCredential(m[1]!, m[3]!))) kinds.add('a password or key')
   if (matches(PHRASE, text).some(m => isPhraseSecret(m[1]!, m[2]!))) kinds.add('a password')
+  if (matches(GERMAN_PHRASE, text).some(m => isGermanSecret(m[1]!, m[2]!))) kinds.add('a password')
   if ((text.match(CARD) ?? []).some(isCard)) kinds.add('a card number')
   if (new RegExp(IBAN.source, IBAN.flags).test(text)) kinds.add('a bank account number')
 
@@ -93,6 +102,7 @@ export function maskPrivate(text: string): string {
     isCredential(name, value) ? name + sep + DOTS : match,
   )
   out = out.replace(PHRASE, (match, head: string, value: string) => (isPhraseSecret(head, value) ? head + DOTS : match))
+  out = out.replace(GERMAN_PHRASE, (match, head: string, value: string) => (isGermanSecret(head, value) ? head + DOTS : match))
   out = out.replace(CARD, match => (isCard(match) ? '•••• •••• •••• ••••' : match))
   out = out.replace(IBAN, '•••')
   out = out.replace(EMAIL, '•••@•••')

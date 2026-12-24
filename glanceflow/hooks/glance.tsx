@@ -29,6 +29,7 @@ import {
   mergedEntries,
   projectName,
   shiftDay,
+  shortDay,
   weekSummary,
   paceFromHistory,
   plainDuration,
@@ -342,6 +343,88 @@ const GREEK_SECTION = `# GlanceFlow language
 The person reads GlanceFlow in Greek. Write plan_steps' steps and done_when, report_progress' summary, for_you and
 decided, and the one-line description of each tool call in plain everyday Greek, not English. Every rule above about
 plain words applies to that Greek: short, a verb first in step names, no file names, commands or code.`
+
+const GERMAN_SECTION = `# GlanceFlow language
+The person reads GlanceFlow in German. Write plan_steps' steps and done_when, outcome, out_of_scope, report_progress'
+summary, for_you, decided and later, and the one-line description of each tool call in plain everyday German, not
+English, addressing the person as "du", with real umlauts (ä, ö, ü, ß). Where a rule above or a tool description says
+plain English, write German instead. Every rule above about plain words applies to that German: short, the verb last in
+step names (like "Preisliste bauen"), no file names, commands or code.`
+
+/**
+ * German for what GlanceFlow sends as the person's own words, and for the notes it asks Claude to write: the person
+ * reads all of these in the chat. Commands, "Approve merge" and "Checkpoint:" stay as they are: the code reads them.
+ */
+const CONTINUE_TEXT_DE = 'Bitte mach dort weiter, wo du aufgehört hast.'
+const START_TEXT_DE = 'Der Plan passt. Bitte fang an.'
+const AIM_TEXT_DE =
+  'Plane gründlicher: Ich möchte eine gründlichere Fassung dieser Aufgabe, keine größere. Bevor du den Plan änderst, sag kurz ' +
+  '(1) was eine Spitzenkraft dieses Fachs hier tun würde, worum ich nicht gebeten habe; (2) mit welchem möglichst ' +
+  'ursprünglichen Material sie anfangen würde statt mit bereits Aufbereitetem; (3) welche Methoden und Werkzeuge sie nutzen ' +
+  'würde; (4) was außer dir und mir zeigen würde, dass das Ergebnis stimmt. Leg dann den neuen Plan mit plan_steps an ' +
+  'und nenne diese Prüfung in done_when.'
+const HANDOFF_PROMPT_DE = `Schreibe eine Übergabenotiz auf Deutsch, damit ein ganz neuer Chat diese Arbeit ohne dieses Gespräch fortführen kann.
+Nenne kurz: das Ziel; was erledigt ist; was noch offen ist, in Reihenfolge; getroffene Entscheidungen und warum; die
+wichtigen Dateien, Befehle oder Links; und den allernächsten Schritt. Unter 300 Wörtern, ohne Vorrede.
+Beginne genau mit: "Fortsetzung aus einem früheren Chat. Das ist der Stand:"`
+const CHECKPOINT_PROMPT_DE = `Dieser Chat wird gleich komprimiert, um Platz zu schaffen. Schreibe auf Deutsch einen Zwischenstand, damit die Arbeit
+weitergeht, ohne etwas Wichtiges zu verlieren. Nenne kurz: das Ziel; was erledigt ist; was noch offen ist, in
+Reihenfolge; getroffene Entscheidungen und warum; was die Person verlangt oder ausgeschlossen hat; die wichtigen
+Dateien, Befehle oder Links; offene Fragen; und den allernächsten Schritt. Unter 300 Wörtern, ohne Vorrede.
+Beginne genau mit: "Checkpoint:"`
+export const SHIP_PROMPT_DE = `Die Arbeit ist fertig. Liefere sie auf GitHub ab, in dieser Reihenfolge, und halte beim ersten Schritt an, der fehlschlägt.
+Antworte mir auf Deutsch.
+1. Führe \`git status\` und \`gh auth status\` aus. Ist das kein GitHub-Projekt oder gh nicht angemeldet, halte an und sag mir, was zu tun ist.
+   Hat der Branch gegenüber seinem Basis-Branch keine Änderungen, weder committet noch uncommittet, und gibt es keinen offenen Pull Request, sag, dass es
+   nichts abzuliefern gibt, und halte an.
+2. Räume kurz alles auf, was dieser Branch gegenüber seinem Basis-Branch ändert, committet oder nicht. Nutze einen installierten Prüf-Skill
+   (ponytail-review oder simplify), falls vorhanden; sonst suche selbst nach totem Code, unnötigen Kommentaren,
+   reinen Durchreich-Funktionen und nach KI klingenden Formulierungen. Ändere nur, was eindeutig besser wird, und führe dann die Tests des Projekts aus, falls es welche hat.
+Commit und Pull Request schreibst du in der Sprache des Projekts.
+3. Committe mit einem Titel nach Conventional Commits, type(scope): subject. Bist du auf dem Basis-Branch, lege zuerst einen neuen Branch an.
+   Schiebe den Branch hoch, nie den Basis-Branch.
+4. Öffne mit gh pr create einen Pull Request (keinen Entwurf) oder nimm den offenen des Branches. Text: ## Why, ## What changed,
+   ## Verification, in unter einer Minute lesbar.
+5. Warte mit gh pr checks --watch. Schlägt eine Prüfung fehl oder gibt es einen Konflikt, führe nicht zusammen: zeig, was fehlschlug, und halte an.
+6. Bestandene Prüfungen oder gar keine sind keine Erlaubnis zum Zusammenführen. Lies den obersten Commit mit gh pr view --json headRefOid,
+   beende dann deinen Beitrag mit dem Link zum Pull Request, den Prüfungen und der vollständigen Commit-Kennung (SHA), danach wörtlich diese zwei Zeilen, die erste unverändert auf Englisch:
+   Reply exactly: Approve merge <full SHA>
+   Jede andere Antwort lässt den Pull Request offen.
+7. Erst wenn ich genau "Approve merge <that SHA>" antworte, lies den obersten Commit noch einmal. Hat er sich geändert, frage erneut. Passt er,
+   führe gh pr merge --squash --delete-branch --match-head-commit <full SHA> als eigenen Befehl aus, ohne etwas davor
+   oder dahinter zu verketten. Bei jeder anderen Antwort: lass den Pull Request offen.
+   Führe nie mit --admin oder --auto zusammen und umgehe den Branchschutz auch sonst nicht; ist das Zusammenführen blockiert, sag warum und halte an.
+8. Beende deine Antwort mit dem Link zum Pull Request und einer Zeile zum Ergebnis.`
+
+const GERMAN_EFFORT: Record<string, string> = { low: 'niedrig', medium: 'mittel', high: 'hoch', xhigh: 'sehr hoch', max: 'maximal' }
+const effortWord = (level: string) => (currentLang() === 'de' ? (GERMAN_EFFORT[level] ?? level) : level)
+/** "45%", with the space German writes before the sign. */
+const percentText = (value: number) => (currentLang() === 'de' ? `${value} %` : `${value}%`)
+
+/** The words in the person's language; only German has its own yet. */
+const inGerman = (english: string, german: string) => (currentLang() === 'de' ? german : english)
+/** Whether this is what the Continue or Start button sends, in either language it can have been sent in. */
+const isContinueText = (text: string) => text === CONTINUE_TEXT || text === CONTINUE_TEXT_DE
+const isStartText = (text: string) => text === START_TEXT || text === START_TEXT_DE
+
+/**
+ * GlanceFlow's words for Claude ask for plain English in many places: the system prompt, both tool descriptions and
+ * the plan gate. With German on, each of those places asks for German itself, so they don't contradict the added section.
+ * English and Greek read as before: Greek relies on its added section alone.
+ */
+const askingInLanguage = (text: string) =>
+  currentLang() === 'de'
+    ? text
+        .replace(/plain([- ])English/g, 'plain$1German')
+        .replace('starting with a verb', 'ending with the verb')
+        .replace('Build the pricing section', 'Preisbereich bauen')
+        .replace('Added a pricing table with three plans', 'Preistabelle mit drei Tarifen ergänzt')
+        .replace('A contact form that emails the team', 'Ein Kontaktformular, das dem Team eine Mail schickt')
+    : text
+
+/** A tool registration with every description in it run through askingInLanguage. */
+const specInLanguage = <T,>(spec: T): T =>
+  currentLang() !== 'de' ? spec : JSON.parse(JSON.stringify(spec, (_, value) => (typeof value === 'string' ? askingInLanguage(value) : value))) as T
 
 const SPINNER = ['◐', '◓', '◑', '◒']
 // How many of the day's jobs ended each way, for the History's total line.
@@ -797,7 +880,11 @@ const nameJob = async ($: $, text: string, jobId: string) => {
       effort: 'low',
       timeoutMs: 15000,
       prompt:
-        (currentLang() === 'el'
+        (currentLang() === 'de'
+          ? 'Name this request in 2 to 6 plain everyday German words, ' +
+            'like "Meine Startseite bauen", with normal German capitalisation and real umlauts. ' +
+            'Always in German, even when the request is in another language. '
+          : currentLang() === 'el'
           ? 'Name this request in 2 to 6 plain everyday Greek words that start with a verb, ' +
             'like "Φτιάξε τη σελίδα μου", in sentence case: only the first word and names get a capital. ' +
             'Always in Greek, even when the request is in another language. '
@@ -811,7 +898,8 @@ const nameJob = async ($: $, text: string, jobId: string) => {
     if (!answer.isAnswered) {
       return
     }
-    const title = sentenceCase(cleanName((answer.text.split('\n')[0] ?? '').replace(/["'.]/g, '')))
+    const named = cleanName((answer.text.split('\n')[0] ?? '').replace(/["'.„“‚‘]/g, ''))
+    const title = currentLang() === 'de' ? named : sentenceCase(named)
     await change($, list => (list.jobId === jobId ? { ...list, title } : list))
   } catch {
     // The placeholder title stays.
@@ -896,7 +984,7 @@ const sendAsUser = async ($: $, text: string, onFail: () => unknown, consent?: s
 }
 
 /** Sends "continue" for the person: the same job goes on, nothing to type. */
-const continueJob = ($: $) => sendAsUser($, CONTINUE_TEXT, () => $.ui.toast(tr("Couldn't continue right now. Type: continue")))
+const continueJob = ($: $) => sendAsUser($, inGerman(CONTINUE_TEXT, CONTINUE_TEXT_DE), () => $.ui.toast(tr("Couldn't continue right now. Type: continue")))
 
 /** Loads one day of this project's history into the pane, and opens the pane when asked. */
 const showHistory = async ($: $, day: string, isOpening: boolean) => {
@@ -979,7 +1067,7 @@ const startFreshChat = async ($: $) => {
   await update($, handoffAtom, () => 'working')
   try {
     $.ui.toast(tr('Writing a handoff note for the fresh chat…'))
-    const reply = await $.model.fork({ prompt: HANDOFF_PROMPT })
+    const reply = await $.model.fork({ prompt: inGerman(HANDOFF_PROMPT, HANDOFF_PROMPT_DE) })
     if (!reply.isAnswered || !reply.text.trim()) {
       $.ui.toast(reply.isAnswered ? tr("Couldn't write the handoff note. Nothing was cleared.") : tr("Couldn't write the handoff note ({0}). Nothing was cleared.", reply.reason))
       return
@@ -1158,7 +1246,7 @@ const noteLines = (known: string[] | undefined, said: unknown, clean = (one: unk
 const saveCheckpoint = async ($: $): Promise<string | null> => {
   let note: string | null = null
   try {
-    const reply = await $.model.fork({ prompt: CHECKPOINT_PROMPT })
+    const reply = await $.model.fork({ prompt: inGerman(CHECKPOINT_PROMPT, CHECKPOINT_PROMPT_DE) })
     if (reply.isAnswered && reply.text.trim()) note = reply.text.trim()
   } catch {
     // Compacting still helps without a checkpoint.
@@ -1248,11 +1336,105 @@ const setSound = async ($: $, mode: 'off' | 'chime' | 'voice') => {
   if (mode !== 'off') void playSound($, 'sounds/needs-you.wav').catch(() => undefined)
 }
 
+/** The two tools and the command, described in the current language; registering again replaces them. */
+const registerWords = async ($: $) => {
+  await $.tool.register(specInLanguage({
+    name: 'plan_steps',
+    description:
+      'Lay out every step of the job up front, 2 to 8 short plain-English names in order. ' +
+      'Call this before using any other tool; a quick answer that needs no tools needs no plan. ' +
+      'The first step starts right away.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        steps: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 8 },
+        sizes: {
+          type: 'array',
+          items: { type: 'string', enum: ['S', 'M', 'L'] },
+          description: 'One size per step, in order: S small, M medium, L large.',
+        },
+        done_when: {
+          type: 'string',
+          description:
+            'What will be true when the job is done, and what other than you will show it: tests passing, the page ' +
+            'loading on a phone, the person trying it. One plain-English sentence, no file names or code.',
+        },
+        outcome: {
+          type: 'string',
+          description: 'The one end result this job delivers, in one plain-English sentence, like "A contact form that emails the team".',
+        },
+        out_of_scope: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'What this job leaves alone, so it ends where it should. One short plain-English line each.',
+        },
+      },
+      required: ['steps'],
+    },
+  }))
+  await $.tool.register(specInLanguage({
+    name: 'report_progress',
+    description:
+      'Report progress on the current step by its plain-English name. Send percent 100 the moment a step ' +
+      'finishes; the next step then starts. A name not in the plan becomes a new step.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        task: { type: 'string' },
+        percent: { type: 'number', minimum: 0, maximum: 100 },
+        summary: {
+          type: 'string',
+          description:
+            'With percent 100: one short plain-English sentence on what the step got done, for the person and their team. No file names or code.',
+        },
+        for_you: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'What only the person can do or decide, that came up in this step: a sign-in, a key, a payment, a choice between options, a step you could not run. One short plain-English line each.',
+        },
+        decided: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Choices you made in this step that neither the plan nor the person settled, so they can check them. One short plain-English line each.',
+        },
+        later: {
+          type: 'array',
+          items: { type: 'string' },
+          description: "Ideas outside this job's outcome that you noticed (a refactor, a follow-up, another page): parked for the person, not done now. One short plain-English line each.",
+        },
+        outcome: {
+          type: 'string',
+          description: "Only with Claude's own task list as the plan, in the first report: the one end result this job delivers, in one plain-English sentence.",
+        },
+        out_of_scope: {
+          type: 'array',
+          items: { type: 'string' },
+          description: "Only with Claude's own task list as the plan, in the first report: what this job leaves alone. One short plain-English line each.",
+        },
+        done_when: {
+          type: 'string',
+          description: "Only with Claude's own task list as the plan, in the first report: what will be true when the job is done, and what other than you will show it.",
+        },
+      },
+      required: ['task', 'percent'],
+    },
+  }))
+  await $.command.register({
+    name: 'glanceflow',
+    description: inGerman(
+      'GlanceFlow: /glanceflow on|off, details on|off, sound on|voice|off, notify on|off, others on|off, calm on|off, language de|el|en, guard on|off, approve on|off, ship on|off, goal [text|off], week, tour, pause, continue, plan, show, checkpoint, settings, tidy [at N|off], history [yesterday|YYYY-MM-DD], handoff',
+      'GlanceFlow: Checkliste steuern. /glanceflow on|off, details on|off, sound on|voice|off, notify on|off, others on|off, calm on|off, language de|el|en, guard on|off, approve on|off, ship on|off, goal [text|off], week, tour, pause, continue, plan, show, checkpoint, settings, tidy [at N|off], history [yesterday|YYYY-MM-DD], handoff',
+    ),
+  })
+}
+
 /** Picks GlanceFlow's language: its own words, and the words it asks Claude to put on the checklist. */
 const setLanguage = async ($: $, next: Lang) => {
   setLang(next)
   await update($, languageAtom, () => next)
   await $.store.set(LANGUAGE_KEY, next)
+  await registerWords($).catch(() => undefined)
 }
 
 /** Calm mode: nothing moves, statuses in bold; the band redraws only to keep times current. */
@@ -1320,8 +1502,9 @@ const shipIt = ($: $) => {
   endShipping()
   isShipping = true
   isShipTurnNext = true
-  return sendAsUser($, SHIP_PROMPT, async () => {
-    await $.prompt.fill({ text: SHIP_PROMPT })
+  const prompt = inGerman(SHIP_PROMPT, SHIP_PROMPT_DE)
+  return sendAsUser($, prompt, async () => {
+    await $.prompt.fill({ text: prompt })
     $.ui.toast(tr('The ship-it steps are in the prompt box: press Enter to send them.'))
   })
 }
@@ -1344,8 +1527,8 @@ const holdForApproval = async ($: $): Promise<boolean> => {
 }
 
 /** The person approves the plan: the same job starts. */
-const startPlan = ($: $) => sendAsUser($, START_TEXT, () => $.ui.toast(tr("Couldn't start right now. Type: start")))
-const aimHigher = ($: $) => sendAsUser($, AIM_TEXT, () => $.ui.toast(tr("Couldn't send that right now. Ask Claude for a deeper plan.")))
+const startPlan = ($: $) => sendAsUser($, inGerman(START_TEXT, START_TEXT_DE), () => $.ui.toast(tr("Couldn't start right now. Type: start")))
+const aimHigher = ($: $) => sendAsUser($, inGerman(AIM_TEXT, AIM_TEXT_DE), () => $.ui.toast(tr("Couldn't send that right now. Ask Claude for a deeper plan.")))
 
 /** Picks Simple, Details or Off directly, as the settings panel does. */
 const setView = async ($: $, view: 'simple' | 'detailed' | 'off') => {
@@ -1573,7 +1756,8 @@ export function registerGlance(on: On): void {
     const sound = await $.store.get(SOUND_KEY)
     await update($, soundAtom, () => (sound === 'chime' || sound === 'voice' ? sound : 'off'))
     isCalmMode = (await $.store.get(CALM_KEY)) === true
-    const language: Lang = (await $.store.get(LANGUAGE_KEY)) === 'el' ? 'el' : 'en'
+    const stated = await $.store.get(LANGUAGE_KEY)
+    const language: Lang = stated === 'el' || stated === 'de' ? stated : 'en'
     setLang(language)
     await update($, languageAtom, () => language)
     const isGuarded = (await $.store.get(GUARD_KEY)) !== false
@@ -1616,93 +1800,7 @@ export function registerGlance(on: On): void {
     }
     // Learned now, so the first job's time left needs no wait.
     void learnPace($)
-    await $.tool.register({
-      name: 'plan_steps',
-      description:
-        'Lay out every step of the job up front, 2 to 8 short plain-English names in order. ' +
-        'Call this before using any other tool; a quick answer that needs no tools needs no plan. ' +
-        'The first step starts right away.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          steps: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 8 },
-          sizes: {
-            type: 'array',
-            items: { type: 'string', enum: ['S', 'M', 'L'] },
-            description: 'One size per step, in order: S small, M medium, L large.',
-          },
-          done_when: {
-            type: 'string',
-            description:
-              'What will be true when the job is done, and what other than you will show it: tests passing, the page ' +
-              'loading on a phone, the person trying it. One plain-English sentence, no file names or code.',
-          },
-          outcome: {
-            type: 'string',
-            description: 'The one end result this job delivers, in one plain-English sentence, like "A contact form that emails the team".',
-          },
-          out_of_scope: {
-            type: 'array',
-            items: { type: 'string' },
-            description: 'What this job leaves alone, so it ends where it should. One short plain-English line each.',
-          },
-        },
-        required: ['steps'],
-      },
-    })
-    await $.tool.register({
-      name: 'report_progress',
-      description:
-        'Report progress on the current step by its plain-English name. Send percent 100 the moment a step ' +
-        'finishes; the next step then starts. A name not in the plan becomes a new step.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          task: { type: 'string' },
-          percent: { type: 'number', minimum: 0, maximum: 100 },
-          summary: {
-            type: 'string',
-            description:
-              'With percent 100: one short plain-English sentence on what the step got done, for the person and their team. No file names or code.',
-          },
-          for_you: {
-            type: 'array',
-            items: { type: 'string' },
-            description:
-              'What only the person can do or decide, that came up in this step: a sign-in, a key, a payment, a choice between options, a step you could not run. One short plain-English line each.',
-          },
-          decided: {
-            type: 'array',
-            items: { type: 'string' },
-            description: 'Choices you made in this step that neither the plan nor the person settled, so they can check them. One short plain-English line each.',
-          },
-          later: {
-            type: 'array',
-            items: { type: 'string' },
-            description: "Ideas outside this job's outcome that you noticed (a refactor, a follow-up, another page): parked for the person, not done now. One short plain-English line each.",
-          },
-          outcome: {
-            type: 'string',
-            description: "Only with Claude's own task list as the plan, in the first report: the one end result this job delivers, in one plain-English sentence.",
-          },
-          out_of_scope: {
-            type: 'array',
-            items: { type: 'string' },
-            description: "Only with Claude's own task list as the plan, in the first report: what this job leaves alone. One short plain-English line each.",
-          },
-          done_when: {
-            type: 'string',
-            description: "Only with Claude's own task list as the plan, in the first report: what will be true when the job is done, and what other than you will show it.",
-          },
-        },
-        required: ['task', 'percent'],
-      },
-    })
-    await $.command.register({
-      name: 'glanceflow',
-      description:
-        'GlanceFlow: /glanceflow on|off, details on|off, sound on|voice|off, notify on|off, others on|off, calm on|off, language el|en, guard on|off, approve on|off, ship on|off, goal [text|off], week, tour, pause, continue, plan, show, checkpoint, settings, tidy [at N|off], history [yesterday|YYYY-MM-DD], handoff',
-    })
+    await registerWords($)
     // A reload drops the module's timers; pick the animation back up.
     syncTicker($, await read($, checklistAtom))
     // VS Code may have attached before GlanceFlow loaded (a reload): open its checklist pane now.
@@ -1736,8 +1834,8 @@ export function registerGlance(on: On): void {
     }
     if (command === 'language') {
       const choice = arg.slice('language'.length).trim()
-      const next: Lang | null = /^(el|greek|ελληνικά)$/.test(choice) ? 'el' : /^(en|english)$/.test(choice) ? 'en' : null
-      if (next === null) return { text: tr('Try /glanceflow language el or /glanceflow language en.') }
+      const next: Lang | null = /^(el|greek|ελληνικά)$/.test(choice) ? 'el' : /^(de|german|deutsch)$/.test(choice) ? 'de' : /^(en|english)$/.test(choice) ? 'en' : null
+      if (next === null) return { text: tr('Try /glanceflow language de, /glanceflow language el or /glanceflow language en.') }
       await setLanguage($, next)
       return { text: tr('GlanceFlow speaks English now.') }
     }
@@ -1835,11 +1933,12 @@ export function registerGlance(on: On): void {
       const opened = await showHistory($, day, true)
       const entries = (await read($, historyAtom))?.entries ?? []
       const count = entries.length === 1 ? tr('1 task') : tr('{0} tasks', entries.length)
+      const localDay = currentLang() === 'de' ? shortDay(day) : day
 
       return {
         text: opened?.isPlaced
-          ? tr('History for {0}: {1}.', day, count)
-          : tr('History for {0}: {1}. Widen the window to see the panel.', day, count),
+          ? tr('History for {0}: {1}.', localDay, count)
+          : tr('History for {0}: {1}. Widen the window to see the panel.', localDay, count),
       }
     }
     if (arg === 'pause') {
@@ -1875,7 +1974,7 @@ export function registerGlance(on: On): void {
     }
     if (arg === 'continue') {
       // Consent only counts if sent before this hook returns; it says Continuing only once the prompt is sent.
-      const isSent = await sendAsUser($, CONTINUE_TEXT, () => undefined, 'Typed /glanceflow continue')
+      const isSent = await sendAsUser($, inGerman(CONTINUE_TEXT, CONTINUE_TEXT_DE), () => undefined, 'Typed /glanceflow continue')
       return { text: isSent ? tr('Continuing…') : tr("Couldn't continue right now. Type: continue") }
     }
     if (arg === 'handoff note') {
@@ -1943,11 +2042,12 @@ export function registerGlance(on: On): void {
     return {
       sections: [
         ...composed.sections,
-        { id: `${PLUGIN}:checklist`, text: PROMPT_SECTION, scope: 'session' as const },
+        { id: `${PLUGIN}:checklist`, text: askingInLanguage(PROMPT_SECTION), scope: 'session' as const },
         // Workflow Kit plans this project's work: its plan is the checklist's, so there is one, not two.
         ...(isKitProject ? [{ id: `${PLUGIN}:workflow-kit`, text: KIT_SECTION, scope: 'session' as const }] : []),
         // The person reads GlanceFlow in Greek: what Claude writes on the checklist is Greek too.
         ...(currentLang() === 'el' ? [{ id: `${PLUGIN}:language`, text: GREEK_SECTION, scope: 'session' as const }] : []),
+        ...(currentLang() === 'de' ? [{ id: `${PLUGIN}:language`, text: GERMAN_SECTION, scope: 'session' as const }] : []),
         // The outcome beyond the task, across jobs: each plan aims at it.
         ...(goal === null
           ? []
@@ -2028,7 +2128,7 @@ export function registerGlance(on: On): void {
     const active = list.tasks.find(one => one.status === 'active')
     const activePercent = active ? stepEstimate(list, active, at).percent : undefined
     const left = timeLeft(list, at, activePercent)
-    const label = `${mark('◎')}${overallProgress(list.tasks, activePercent).percent}%${left === null ? '' : ` · ~${formatLeft(left)}`}`
+    const label = `${mark('◎')}${percentText(overallProgress(list.tasks, activePercent).percent)}${left === null ? '' : ` · ~${formatLeft(left)}`}`
 
     return next({ ...e, props: { ...e.props, modes: [label, ...e.props.modes] } })
   })
@@ -2157,7 +2257,7 @@ export function registerGlance(on: On): void {
         if (!isDeclining) approvedSha = pending
       } else if (isShipTurnNext) {
         isShipTurnNext = false
-      } else if (!hasFailedMerge && text !== CONTINUE_TEXT && !isContinueWords(text)) {
+      } else if (!hasFailedMerge && !isContinueText(text) && !isContinueWords(text)) {
         endShipping()
       }
     }
@@ -2166,10 +2266,10 @@ export function registerGlance(on: On): void {
       await update($, recapAtom, () => false)
     }
     const current = await read($, checklistAtom)
-    if (current !== null && current.approval === 'waiting' && (text === START_TEXT || isStartWords(text))) {
+    if (current !== null && current.approval === 'waiting' && (isStartText(text) || isStartWords(text))) {
       // Start, or "go ahead" typed: the plan is approved and the same job goes on.
       await change($, list => ({ ...list, approval: 'approved', phase: 'working', needsYouReason: null, isCollapsed: false }))
-    } else if (current !== null && (text === CONTINUE_TEXT || (isContinueWords(text) && !isFinished(current)))) {
+    } else if (current !== null && (isContinueText(text) || (isContinueWords(text) && !isFinished(current)))) {
       // The Continue button, or "continue" typed: the same job picks up again.
       await change($, list => ({
         ...list,
@@ -2353,7 +2453,7 @@ export function registerGlance(on: On): void {
     const list = await read($, checklistAtom)
     if (isEnabled && !isHeadless && !isAgentSession && !ALWAYS_ALLOWED.has(tool) && !list?.hasPlan && !list?.hasNativeList && !isPlanMode) {
       return {
-        deny: `Call ${PLAN_TOOL} first to lay out the plan in plain English (load it with ToolSearch if it is deferred), then try again.`,
+        deny: askingInLanguage(`Call ${PLAN_TOOL} first to lay out the plan in plain English (load it with ToolSearch if it is deferred), then try again.`),
       }
     }
 
@@ -2842,8 +2942,8 @@ export function registerGlance(on: On): void {
           'language',
           'globe',
           tr('Language'),
-          language === 'el' ? 'Ελληνικά' : 'English',
-          choice('language', [['en', 'English'], ['el', 'Ελληνικά']], language, value => setLanguage($, value as Lang)),
+          language === 'el' ? 'Ελληνικά' : language === 'de' ? 'Deutsch' : 'English',
+          choice('language', [['en', 'English'], ['de', 'Deutsch'], ['el', 'Ελληνικά']], language, value => setLanguage($, value as Lang)),
           tr("GlanceFlow's own words, and the steps Claude writes on the checklist."),
         )}
         {group(
@@ -2891,7 +2991,7 @@ export function registerGlance(on: On): void {
           tidyAt === 0 ? tr('Never') : tr('At {0}% full', tidyAt),
           choice(
             'tidy',
-            TIDY_CHOICES.map(value => [value, value === 0 ? tr('Never') : `${value}%`] as [number, string]),
+            TIDY_CHOICES.map(value => [value, value === 0 ? tr('Never') : tr('{0}%#choice', value)] as [number, string]),
             tidyAt,
             value => setTidyAt($, value),
           ),
@@ -3139,7 +3239,7 @@ export function registerGlance(on: On): void {
         .map(({ helper, depth }) => {
           const mark = helper.status === 'running' ? '◐' : helper.status === 'failed' ? '✗' : '✓'
           const kind = helper.kind === 'background' ? tr('in the background') : helper.type === 'general-purpose' ? tr('helper') : helper.type
-          const details = [kind, helper.model, isDetailed && helper.effort ? tr('{0} effort', helper.effort) : null, isDetailed && helper.tokens > 0 ? tr('{0} tokens', formatTokens(helper.tokens)) : null]
+          const details = [kind, helper.model, isDetailed && helper.effort ? tr('{0} effort', effortWord(helper.effort)) : null, isDetailed && helper.tokens > 0 ? tr('{0} tokens', formatTokens(helper.tokens)) : null]
             .filter(Boolean)
             .join(' · ')
           const words = `${helper.label}${details ? ` · ${details}` : ''}`
@@ -3194,7 +3294,7 @@ export function registerGlance(on: On): void {
         )
       } else if (one.status === 'active') {
         const estimate = stepEstimate(list, one, at)
-        const time = [isDetailed && !vector ? `${estimate.percent}%` : '', (vector ? durationWords : formatDuration)(estimate.elapsedMs), leftLabel(estimate.leftMs, vector)]
+        const time = [isDetailed && !vector ? percentText(estimate.percent) : '', (vector ? durationWords : formatDuration)(estimate.elapsedMs), leftLabel(estimate.leftMs, vector)]
           .filter(Boolean)
           .join(' · ')
         const waits = status !== null && status.tone !== 'active'
@@ -3216,7 +3316,7 @@ export function registerGlance(on: On): void {
                 note(
                   `${key}-activity`,
                   ((doing: string) => (vector ? doing : tr('Now: {0}', doing)))(
-                    `${list.activity.detail ?? tr(list.activity.label)}${list.activity.count > 1 ? ` ${tr('({0}, {1} in a row)', tr(list.activity.label).toLowerCase(), list.activity.count)}` : ''}`,
+                    `${list.activity.detail ?? tr(list.activity.label)}${list.activity.count > 1 ? ` ${tr('({0}, {1} in a row)', currentLang() === 'de' ? tr(list.activity.label) : tr(list.activity.label).toLowerCase(), list.activity.count)}` : ''}`,
                   ),
                 ),
                 ...(isDetailed && list.activity.target && !(vector && one.files?.some(file => file.path.split('/').pop() === list.activity!.target))
@@ -3274,7 +3374,7 @@ export function registerGlance(on: On): void {
 
     const isDone = list.phase === 'done'
     // Elsewhere than the terminal the bar shows the percentage, which weighs steps by size: the words just count them.
-    const summary = `${vector ? '' : `${percent}% · `}${tr('{0} of {1} steps done', doneCount, list.tasks.length)}${grew}`
+    const summary = `${vector ? '' : `${percentText(percent)} · `}${tr('{0} of {1} steps done', doneCount, list.tasks.length)}${grew}`
     const cells = Math.round(percent / 5)
     return (
       <Box flexDirection="column" width={columns}>
@@ -3382,7 +3482,7 @@ export function registerGlance(on: On): void {
     }
 
     // Day picker: earlier, a drop-down of saved days, later, and today.
-    const dayLabel = (day: string) => (vector ? (day === today ? tr('Today · {0}', longDay(day)) : longDay(day)) : day === today ? tr('Today, {0}', day) : day)
+    const dayLabel = (day: string) => (vector ? (day === today ? tr('Today · {0}', longDay(day)) : longDay(day)) : day === today ? tr('Today, {0}', currentLang() === 'de' ? shortDay(day) : day) : currentLang() === 'de' ? shortDay(day) : day)
     const picker = (
       <Box key="picker" flexDirection="column" marginBottom={1}>
         {/* The app titles the panel "History · <folder>"; the terminal's panel shows the day here too. */}
@@ -4031,7 +4131,7 @@ async function drawBand($: $, e: BandEvent, maxRows: number, beneath: RenderElem
                 {kit.dots(TOUR_CARDS, tourStep)}
               </Box>
               {!isLast && <Button key="tour-skip" label={tr('Skip')} onPress={() => stepTour($, null)} />}
-              <Button key="tour-next" variant="primary" label={isLast ? tr('Got it') : tr('Next')} onPress={() => stepTour($, tourStep + 1)} />
+              <Button key="tour-next" variant="primary" label={isLast ? tr('Got it') : tr('Next#tour')} onPress={() => stepTour($, tourStep + 1)} />
             </Box>
           </Box>
         </Box>,
@@ -4042,7 +4142,7 @@ async function drawBand($: $, e: BandEvent, maxRows: number, beneath: RenderElem
         <Text bold wrap="truncate-end">{tr('Welcome to GlanceFlow · {0} of {1}', tourStep + 1, TOUR_CARDS)}</Text>
         <Text wrap="wrap">{tourCards(false)[tourStep]}</Text>
         <Box key="tour" flexDirection="row" gap={2} marginBottom={1}>
-          <Button key="tour-next" plain label={isLast ? `✓ ${tr('Got it')}` : `${tr('Next')} ▶`} onPress={() => stepTour($, tourStep + 1)} />
+          <Button key="tour-next" plain label={isLast ? `✓ ${tr('Got it')}` : `${tr('Next#tour')} ▶`} onPress={() => stepTour($, tourStep + 1)} />
           {!isLast && <Button key="tour-skip" plain label={tr('Skip')} onPress={() => stepTour($, null)} />}
         </Box>
         {warnings}
@@ -4202,7 +4302,7 @@ async function drawBand($: $, e: BandEvent, maxRows: number, beneath: RenderElem
     const stepsDone = list.tasks.filter(one => one.status === 'done').length
     const lead = list.approval === 'waiting' ? tr('Plan ready') : tr('Working')
     const pieces = [
-      list.hasPlan ? (vector ? tr('{0} of {1} done', stepsDone, list.tasks.length) : `${overall}%`) : '',
+      list.hasPlan ? (vector ? tr('{0} of {1} done', stepsDone, list.tasks.length) : percentText(overall)) : '',
       // Elsewhere than the terminal a bare "8s" could read as time left: it says so.
       left === null ? (vector ? tr('{0} so far', elapsed) : elapsed) : tr('about {0} left', formatLeft(left)),
       hasGrown ? tr('plan grew {0} → {1}', list.plannedCount, list.tasks.length) : '',
@@ -4461,7 +4561,7 @@ async function drawBand($: $, e: BandEvent, maxRows: number, beneath: RenderElem
       const shownPercent = isDetailed ? stepEstimate(list, one, stepClock).percent : one.percent
       // Elsewhere than the terminal a bar shows only while Claude works on the step: a frozen one says nothing.
       const hasPercent = (isDetailed || one.hasReported) && !(vector && standing !== null)
-      const label = standing?.label ?? (hasPercent ? `${shownPercent}%` : tr('Working'))
+      const label = standing?.label ?? (hasPercent ? percentText(shownPercent) : tr('Working'))
       // Only a step Claude is working on moves; one that waits on you or has stopped stands still.
       const isStill = isCalm || standing !== null
       let element: RenderChildren
@@ -4562,7 +4662,7 @@ async function drawBand($: $, e: BandEvent, maxRows: number, beneath: RenderElem
       // Say "in the background" once: not when the task's own name already does.
       const kindLabel =
         helper.kind === 'background'
-          ? /background/i.test(helper.label)
+          ? /background|hintergrund/i.test(helper.label)
             ? null
             : tr('in the background')
           : helper.type === 'general-purpose'
@@ -4573,7 +4673,7 @@ async function drawBand($: $, e: BandEvent, maxRows: number, beneath: RenderElem
           ? [
               kindLabel,
               helper.model,
-              helper.effort ? tr('{0} effort', helper.effort) : null,
+              helper.effort ? tr('{0} effort', effortWord(helper.effort)) : null,
               helper.tokens > 0 ? tr('{0} tokens', formatTokens(helper.tokens)) : null,
             ]
           : [kindLabel]
