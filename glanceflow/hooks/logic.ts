@@ -43,7 +43,7 @@ export function resetTime(resetsAt: string | null, at: number): string | null {
   if (when === null || Number.isNaN(when.getTime())) return null
   const time = `${pad2(when.getHours())}:${pad2(when.getMinutes())}`
   if (when.getTime() - at <= 24 * 3_600_000) return tr('at {0}', time)
-  return tr('on {0} at {1}', when.toLocaleDateString(currentLang() === 'el' ? 'el-GR' : 'en-GB', { weekday: 'short' }), time)
+  return tr('on {0} at {1}', when.toLocaleDateString(currentLang() === 'el' ? 'el-GR' : currentLang() === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short' }), time)
 }
 
 /** Turns any step or job name, or a step's summary, into short plain English. */
@@ -184,12 +184,15 @@ export function carryTokens(old: GlanceTask[], next: GlanceTask[]): GlanceTask[]
   ]
 }
 
-/** 950 → 950, 12_400 → 12.4k, 3_200_000 → 3.2M. */
+/** A number's decimal point as the language writes it: a comma in German. */
+const decimal = (digits: string) => (currentLang() === 'de' ? digits.replace('.', ',') : digits)
+
+/** 950 → 950, 12_400 → 12.4k, 3_200_000 → 3.2M (12,4k and 3,2M in German). */
 export function formatTokens(count: number): string {
   if (count < 1000) return String(count)
-  if (count < 1_000_000) return `${(count / 1000).toFixed(count < 100_000 ? 1 : 0).replace(/\.0$/, '')}k`
+  if (count < 1_000_000) return `${decimal((count / 1000).toFixed(count < 100_000 ? 1 : 0).replace(/\.0$/, ''))}k`
 
-  return `${(count / 1_000_000).toFixed(1)}M`
+  return `${decimal((count / 1_000_000).toFixed(1))}M`
 }
 
 /** New tokens first (what really counts), then the cheap ones read back from the cache. */
@@ -442,6 +445,9 @@ const ASKS: Record<string, () => string> = {
   'Running a command': () => tr('run a command'),
 }
 
+// German puts the verb last: "Darf Claude app.ts ändern?" Other activities keep their words first.
+const GERMAN_TARGET_FIRST = new Set(['Reading files', 'Editing files', 'Writing files', 'Reading a web page'])
+
 // What a command does that a person should know before saying yes.
 // shortcut: reads the command's first line as text, as the activity keeps it; add a spelling here when a risky one shows up.
 const RISKS: readonly (readonly [RegExp, () => string])[] = [
@@ -472,7 +478,9 @@ export function permissionWords(activity: GlanceChecklist['activity']): string |
     : asks === undefined
       ? null
       : !isCommand && activity.target
-        ? `${asks} ${activity.target}`
+        ? currentLang() === 'de' && GERMAN_TARGET_FIRST.has(activity.label)
+          ? `${activity.target} ${asks}`
+          : `${asks} ${activity.target}`
         : asks
   if (what === null) return null
   const risks = isCommand && activity.target ? RISKS.filter(([pattern]) => pattern.test(activity.target!)).map(([, words]) => words()) : []
@@ -559,6 +567,7 @@ export function isNewerVersion(latest: string, current: string): boolean {
 
 /** A job's cost in plain dollars: "$0.42", or "<$0.01" for less than a cent. */
 export function formatCost(usd: number): string {
+  if (currentLang() === 'de') return usd < 0.01 ? '<0,01 $' : `${decimal(usd.toFixed(2))} $`
   return usd < 0.01 ? '<$0.01' : `$${usd.toFixed(2)}`
 }
 
@@ -571,11 +580,12 @@ export function isBusy(list: GlanceChecklist): boolean {
   return list.helpers.some(one => one.status === 'running')
 }
 
-/** A short "carry on" the person typed, in English or Greek: it continues the job instead of starting a new one. */
+/** A short "carry on" the person typed, in English, German or Greek: it continues the job instead of starting a new one. */
 export function isContinueWords(text: string): boolean {
   const words = text.trim().toLowerCase().replace(/[.!…,;:]+$/g, '').replace(/\s+/g, ' ')
   return (
     /^(please )?(continue|go on|keep going|resume|carry on|proceed|go ahead)( please)?$/.test(words) ||
+    /^(bitte )?(weiter|weiter geht['’]?s|weitermachen|mach (bitte )?weiter|fahre? fort|fortsetzen|los)( bitte)?$/.test(words) ||
     /^(σε παρακαλώ |παρακαλώ )?(συνέχισε|συνεχισε|συνέχεια|συνεχεια|προχώρα|προχωρα)( σε παρακαλώ| παρακαλώ| παρακαλω)?$/.test(words)
   )
 }
@@ -583,7 +593,10 @@ export function isContinueWords(text: string): boolean {
 /** A short "go ahead" the person typed: it approves the plan. */
 export function isStartWords(text: string): boolean {
   const words = text.trim().toLowerCase().replace(/[.!…,;:]+$/g, '').replace(/\s+/g, ' ')
-  return /^(start|go|go ahead|ok|okay|yes|looks good|approved?|ξεκίνα|ξεκινα|ναι|οκ|εντάξει|ενταξει)( please)?$/.test(words)
+  return (
+    /^(start|go|go ahead|ok|okay|yes|looks good|approved?|ξεκίνα|ξεκινα|ναι|οκ|εντάξει|ενταξει)( please)?$/.test(words) ||
+    /^(bitte |(ja|ok|okay),? )?(bitte )?(los|los geht['’]?s|leg los|fang (bitte )?an|starte|starten|ja|ok|okay|passt( so)?|der plan passt|sieht gut aus|in ordnung|einverstanden|genehmigt)(,? bitte)?$/.test(words)
+  )
 }
 
 /**
@@ -591,7 +604,7 @@ export function isStartWords(text: string): boolean {
  * in Greek text and nowhere else; a code block never does.
  */
 export function asksQuestion(answer: string): boolean {
-  const end = answer.trimEnd().replace(/[*_"'”»)\s]+$/g, '')
+  const end = answer.trimEnd().replace(/[*_"'”“‘«»)\s]+$/g, '')
   return /[?？؟]$/.test(end) || (end.endsWith(';') && /\p{Script=Greek}/u.test(end))
 }
 
@@ -1275,7 +1288,9 @@ export function askedQuestion(text: unknown): string | null {
 export function questionOf(answer: string): string | null {
   if (!asksQuestion(answer)) return null
   const paragraph = (answer.trim().split(/\n\s*\n/).pop() ?? '').replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim()
-  const last = paragraph.split(/(?<=[.!?;？؟])\s+/).pop() ?? ''
+  // German writes "am 3. Oktober" and "z. B.": a full stop after a number or a single letter ends no sentence there.
+  const sentenceEnd = currentLang() === 'de' ? /(?<=[.!?;？؟])(?<!(?<![\p{L}\d])(?:\d{1,2}|\p{L})\.)\s+/u : /(?<=[.!?;？؟])\s+/
+  const last = paragraph.split(sentenceEnd).pop() ?? ''
   const line = maskPrivate(last.length >= 12 ? last : paragraph)
 
   return line === '' ? null : line.length > MAX_QUESTION ? `${line.slice(0, MAX_QUESTION - 1)}…` : line
