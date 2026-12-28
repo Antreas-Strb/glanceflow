@@ -1341,13 +1341,15 @@ const setApprove = async ($: $, isOn: boolean) => {
   await $.store.set(APPROVE_KEY, isOn)
 }
 
+/** What a plan waiting for Start or a change says. */
+const WAITS_FOR_START = { approval: 'waiting', phase: 'needsYou', needsYouReason: APPROVE } as const
 /** With Approve the plan first on, a new plan waits for Start or a change; true when it now waits. */
 const holdForApproval = async ($: $): Promise<boolean> => {
   // A plan the person approved in plan mode needs no second approval.
   if (isPlanApproved || !(await read($, approveAtom)) || (await read($, checklistAtom))?.approval === 'approved') {
     return false
   }
-  await change($, list => ({ ...list, approval: 'waiting', phase: 'needsYou', needsYouReason: APPROVE }))
+  await change($, list => ({ ...list, ...WAITS_FOR_START }))
 
   return true
 }
@@ -2369,10 +2371,13 @@ export function registerGlance(on: On): void {
     const isEnabled = await read($, enabledAtom)
     let list = await read($, checklistAtom)
     if (isEnabled && !isAgentSession && !ALWAYS_ALLOWED.has(tool) && !list?.hasPlan && !list?.hasNativeList && !isPlanMode && !(await isUnwatched($))) {
-      // Its own task list may be on its way beside this call. A hook over its time budget lets the tool run, so the
-      // wait is short; and reads in one hook all see one moment, so only an update shows what came of it.
-      if (nativePlanning !== undefined) await Promise.race([nativePlanning, $.clock.sleep(NATIVE_PLAN_WAIT_MS)])
-      list = await update($, checklistAtom, current => current)
+      // Its own task list may be on its way beside this call: wait for it, then look again. Reads in one hook all see
+      // one moment, so only an update shows what came of it. A hook that takes too long or throws lets the tool run,
+      // so the wait is short, and an update that fails counts as no plan.
+      if (nativePlanning !== undefined) {
+        await Promise.race([nativePlanning, $.clock.sleep(NATIVE_PLAN_WAIT_MS)])
+        list = await update($, checklistAtom, current => current).catch(() => null)
+      }
       if (!list?.hasPlan && !list?.hasNativeList) {
         return {
           deny: `Call ${PLAN_TOOL} first to lay out the plan in plain English (load it with ToolSearch if it is deferred), then try again.`,
@@ -2474,15 +2479,16 @@ export function registerGlance(on: On): void {
     } else if (tool === NATIVE_PLAN) {
       // Input it does not recognise changes nothing: GlanceFlow's own plan stays the way to lay one out.
       const isItems = (e as unknown as { items?: unknown }).items !== undefined
-      let isAdopted = false
+      // Held in the same write that makes it the plan: a tool sent beside it must not see a plan nobody approved.
+      const isHeld = isItems && !isPlanApproved && (await read($, approveAtom))
       const planned = await now($)
       await change($, current => {
         const tasks = nativePlan(e, current.tasks, current.isNative === true)
         // A move before any items still means the list is in use: no plan_steps, but no steps to fold yet either.
         if (tasks === null) return isNativeCall(e) ? { ...current, hasNativeList: true } : current
-        isAdopted = true
         return {
           ...current,
+          ...(isHeld && current.approval !== 'approved' ? WAITS_FOR_START : {}),
           hasPlan: true,
           isNative: true,
           hasNativeList: true,
@@ -2491,7 +2497,6 @@ export function registerGlance(on: On): void {
           tasks,
         }
       })
-      if (isAdopted && isItems) await holdForApproval($)
     } else if (tool === NATIVE_WRAP_UP) {
       // The turn's close: whatever is left of Claude's own list is done. A question in its box still needs the person.
       wrapUpAsk = nativeAsk(e)

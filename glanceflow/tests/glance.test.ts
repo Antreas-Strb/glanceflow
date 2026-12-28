@@ -6449,6 +6449,27 @@ describe("Claude Desktop's own task list", () => {
     expect(await send()).toContain('not approved')
   })
 
+  // A few spread over the whole time the list becomes the plan, and more at once than an update has tries.
+  for (const [count, gap] of [
+    [16, 16],
+    [70, 1],
+  ] as const) {
+    test(`with Approve the plan first on, none of ${count} commands sent with the list slips past Start`, async ($, on) => {
+      world(on)
+      await $.command.run({ command: 'glanceflow', args: 'approve on' } as never)
+      await $.turn.start({ text: 'Build my landing page', turnId: 't1' })
+      const listing = callTool($, { tool: NATIVE, items: items(STEPS) })
+      const commands: Promise<{ deny?: string }>[] = []
+      for (let sent = 0; sent < count; sent++) {
+        commands.push(callTool($, { tool: 'Bash', command: 'npm test' }))
+        for (let tick = 0; tick < gap; tick++) await Promise.resolve()
+      }
+      await listing
+      const ran = (await Promise.all(commands)).filter(one => one.deny === undefined)
+      expect(ran.length).toBe(0)
+    })
+  }
+
   test('advance, done and start move the steps, and wrap_up finishes the list', async ($, on) => {
     world(on)
     await native($)
