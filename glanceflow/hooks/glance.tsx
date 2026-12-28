@@ -2211,7 +2211,7 @@ export function registerGlance(on: On): void {
   // Registered first, so it is around the hook below: settled once that one has made the list the plan, or not.
   on('tool.call', { tool: NATIVE_PLAN }, ($, e, next) => {
     const listing = next(e)
-    nativePlanning = Promise.allSettled([nativePlanning, listing])
+    nativePlanning = Promise.allSettled([nativePlanning, listing]).then(() => {})
 
     return listing
   })

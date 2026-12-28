@@ -6431,12 +6431,16 @@ describe("Claude Desktop's own task list", () => {
   }
 
   test('a command sent with a list that never finishes is refused after a short wait, not let through', async ($, on) => {
-    const clock = world(on, ((_: unknown, e: { tool: string }) => (e.tool === NATIVE ? new Promise(() => {}) : { result: {} })) as never)
+    let release = () => {}
+    const held = new Promise(resolve => (release = () => resolve({ result: {} })))
+    const clock = world(on, ((_: unknown, e: { tool: string }) => (e.tool === NATIVE ? held : { result: {} })) as never)
     await $.turn.start({ text: 'Build my landing page', turnId: 't1' })
-    void callTool($, { tool: NATIVE, items: items(STEPS) })
+    const listing = callTool($, { tool: NATIVE, items: items(STEPS) })
     const command = callTool($, { tool: 'Bash', command: 'npm test' })
     await clock.advance(5_000)
     expect((await command).deny).toContain('plan_steps')
+    release()
+    await listing
   })
 
   test('with Approve the plan first on, a command sent with the list waits for Start', async ($, on) => {
