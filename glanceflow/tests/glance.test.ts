@@ -324,6 +324,19 @@ test("a headless run (claude -p) isn't given the checklist instructions", async 
   expect(await ids()).toContain('glanceflow:checklist')
 })
 
+test('a Desktop app chat, which also starts as not interactive, still gets the instructions and waits for a plan', async ($, on) => {
+  world(on)
+  on('prompt.compose', () => ({ sections: [] }) as never)
+  on('session.start', (_, e) => ({ cwd: e.cwd }) as never)
+  on('session.surfaces', () => ({ value: ['desktop'] }) as never)
+  await $.session.start({ cwd: '/work', surface: null, isInteractive: false } as never)
+  const composed = await $.prompt.compose({ model: 'claude-opus-5-5', promptModel: 'claude-opus-5-5', surfaces: ['desktop'], tools: [], outputStyle: null, traits: [], sections: [] } as never)
+  expect((composed as unknown as { sections: { id: string }[] }).sections.map(one => one.id)).toContain('glanceflow:checklist')
+  await $.turn.start({ text: 'Build my landing page', turnId: 't1' })
+  const first = await callTool($, { tool: 'Bash', command: 'ls' })
+  expect(first.deny).toContain('plan_steps')
+})
+
 test('when a Stop hook sends Claude back to work, All done goes away again', async ($, on) => {
   world(on)
   let isGateShut = true

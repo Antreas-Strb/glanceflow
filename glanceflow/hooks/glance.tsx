@@ -361,6 +361,11 @@ const FILE_TOOLS: Record<string, 'file_path' | 'notebook_path'> = { Write: 'file
 const REJECTED = /doesn't want to proceed|user (has )?(rejected|denied|declined)/i
 
 type $ = EngineInterface
+/**
+ * Whether nobody can see the checklist: a `claude -p` or SDK run that nothing draws. The Desktop app also starts its
+ * sessions as not interactive, but it attaches a surface, so its chats keep the plan and the instructions for it.
+ */
+const isUnwatched = async ($: $) => isHeadless && (await $.session.surfaces()).length === 0
 /** Where the checklist band draws: above the prompt, or in VS Code its pane. */
 type BandEvent = RenderInput<'AbovePrompt' | 'Pane'>
 
@@ -393,7 +398,7 @@ let isDeclining = false
 // checklist, with no second approval.
 let isPlanMode = false
 let isPlanApproved = false
-// A `claude -p` run or the SDK: nobody watches the checklist, so no tool waits for a plan.
+// Not interactive: a `claude -p` run, the SDK, and also the Desktop app. See isUnwatched.
 let isHeadless = false
 // A chat started as a named agent (`claude --agent …`): its own file sets its tools, which may leave out plan_steps.
 let isAgentSession = false
@@ -1933,7 +1938,7 @@ export function registerGlance(on: On): void {
   on('prompt.compose', async ($, e, next) => {
     const composed = await next(e)
     // Headless (`claude -p`, the SDK): nobody sees a checklist, so Claude isn't asked to keep one.
-    if (isHeadless || !(await read($, enabledAtom))) {
+    if ((await isUnwatched($)) || !(await read($, enabledAtom))) {
       return composed
     }
 
@@ -2351,7 +2356,7 @@ export function registerGlance(on: On): void {
 
     const isEnabled = await read($, enabledAtom)
     const list = await read($, checklistAtom)
-    if (isEnabled && !isHeadless && !isAgentSession && !ALWAYS_ALLOWED.has(tool) && !list?.hasPlan && !list?.hasNativeList && !isPlanMode) {
+    if (isEnabled && !isAgentSession && !ALWAYS_ALLOWED.has(tool) && !list?.hasPlan && !list?.hasNativeList && !isPlanMode && !(await isUnwatched($))) {
       return {
         deny: `Call ${PLAN_TOOL} first to lay out the plan in plain English (load it with ToolSearch if it is deferred), then try again.`,
       }
