@@ -354,6 +354,8 @@ const OUTCOME_COUNT: Record<GlanceHistoryEntry['outcome'], (count: number) => st
   working: count => tr('{0} working', count),
 }
 const HELPERS_PER_STEP = 3
+// How long a tool waits for Claude Desktop's own task list sent beside it: well inside a hook's 10 seconds.
+const NATIVE_PLAN_WAIT_MS = 5_000
 
 // The tools that write files, and the field each names the file in.
 const FILE_TOOLS: Record<string, 'file_path' | 'notebook_path'> = { Write: 'file_path', Edit: 'file_path', MultiEdit: 'file_path', NotebookEdit: 'notebook_path' }
@@ -407,6 +409,8 @@ let enteringFrom: string | null = null
 // Main-thread tool calls in flight, and whether another mod's panel holds one for the person.
 let toolsRunning = 0
 let isHeldByOther = false
+// Claude Desktop's own task list being written: Claude sends it in the same message as its first tool.
+let nativePlanning: Promise<unknown> | undefined
 // GlanceFlow's own tidy-up is compacting: the checkpoint is already written.
 let isTidying = false
 // The project plans its work with Workflow Kit (its rules file is installed): one plan, the Kit's, not two.
@@ -2204,6 +2208,14 @@ export function registerGlance(on: On): void {
     return next(e)
   })
 
+  // Registered first, so it is around the hook below: settled once that one has made the list the plan, or not.
+  on('tool.call', { tool: NATIVE_PLAN }, ($, e, next) => {
+    const listing = next(e)
+    nativePlanning = Promise.allSettled([nativePlanning, listing])
+
+    return listing
+  })
+
   on('tool.call', async ($, e, next) => {
     // The MCP tool table makes `e` a union too wide to narrow here; read the envelope plainly.
     const call = e as unknown as {
@@ -2355,10 +2367,16 @@ export function registerGlance(on: On): void {
     }
 
     const isEnabled = await read($, enabledAtom)
-    const list = await read($, checklistAtom)
+    let list = await read($, checklistAtom)
     if (isEnabled && !isAgentSession && !ALWAYS_ALLOWED.has(tool) && !list?.hasPlan && !list?.hasNativeList && !isPlanMode && !(await isUnwatched($))) {
-      return {
-        deny: `Call ${PLAN_TOOL} first to lay out the plan in plain English (load it with ToolSearch if it is deferred), then try again.`,
+      // Its own task list may be on its way beside this call. A hook over its time budget lets the tool run, so the
+      // wait is short; and reads in one hook all see one moment, so only an update shows what came of it.
+      if (nativePlanning !== undefined) await Promise.race([nativePlanning, $.clock.sleep(NATIVE_PLAN_WAIT_MS)])
+      list = await update($, checklistAtom, current => current)
+      if (!list?.hasPlan && !list?.hasNativeList) {
+        return {
+          deny: `Call ${PLAN_TOOL} first to lay out the plan in plain English (load it with ToolSearch if it is deferred), then try again.`,
+        }
       }
     }
 

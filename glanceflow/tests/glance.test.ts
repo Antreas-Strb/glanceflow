@@ -6394,6 +6394,57 @@ describe("Claude Desktop's own task list", () => {
     expect((await callTool($, { tool: WRAP_UP, recap: 'Done' })).deny).toBeUndefined()
   })
 
+  /** Claude sends its list and a command in one message: the command starts while the list call still runs. */
+  const together = async ($: Engine, on: On, answer: () => unknown, list: object = { items: items(STEPS) }) => {
+    let release = () => {}
+    const held = new Promise<void>(resolve => (release = resolve))
+    world(on, (async (_: unknown, e: { tool: string }) => {
+      if (e.tool !== NATIVE) return { result: {} }
+      await held
+      return answer()
+    }) as never)
+    return async () => {
+      await $.turn.start({ text: 'Build my landing page', turnId: 't1' })
+      const listing = callTool($, { tool: NATIVE, ...list }).catch(() => undefined)
+      const command = callTool($, { tool: 'Bash', command: 'npm test' })
+      release()
+      await listing
+      return (await command).deny
+    }
+  }
+
+  test('a command sent in the same message as its list is not refused for having no plan', async ($, on) => {
+    const send = await together($, on, () => ({ result: {} }))
+    expect(await send()).toBeUndefined()
+  })
+
+  for (const [what, answer, list] of [
+    ['fails', () => ({ result: {}, isError: true, text: 'The list is turned off.' }), undefined],
+    ['is refused', () => ({ deny: 'Not now.' }), undefined],
+    ['breaks', () => Promise.reject(new Error('gone')), undefined],
+    ['holds nothing it recognises', () => ({ result: {} }), { items: 'none' }],
+  ] as [string, () => unknown, object | undefined][]) {
+    test(`a command sent with a list that ${what} still waits for a plan`, async ($, on) => {
+      const send = await together($, on, answer, list)
+      expect(await send()).toContain('plan_steps')
+    })
+  }
+
+  test('a command sent with a list that never finishes is refused after a short wait, not let through', async ($, on) => {
+    const clock = world(on, ((_: unknown, e: { tool: string }) => (e.tool === NATIVE ? new Promise(() => {}) : { result: {} })) as never)
+    await $.turn.start({ text: 'Build my landing page', turnId: 't1' })
+    void callTool($, { tool: NATIVE, items: items(STEPS) })
+    const command = callTool($, { tool: 'Bash', command: 'npm test' })
+    await clock.advance(5_000)
+    expect((await command).deny).toContain('plan_steps')
+  })
+
+  test('with Approve the plan first on, a command sent with the list waits for Start', async ($, on) => {
+    const send = await together($, on, () => ({ result: {} }))
+    await $.command.run({ command: 'glanceflow', args: 'approve on' } as never)
+    expect(await send()).toContain('not approved')
+  })
+
   test('advance, done and start move the steps, and wrap_up finishes the list', async ($, on) => {
     world(on)
     await native($)
