@@ -2480,15 +2480,16 @@ export function registerGlance(on: On): void {
       // Input it does not recognise changes nothing: GlanceFlow's own plan stays the way to lay one out.
       const isItems = (e as unknown as { items?: unknown }).items !== undefined
       // Held in the same write that makes it the plan: a tool sent beside it must not see a plan nobody approved.
-      const isHeld = isItems && !isPlanApproved && (await read($, approveAtom))
+      const needsApproval = !isPlanApproved && (await read($, approveAtom))
       const planned = await now($)
       await change($, current => {
         const tasks = nativePlan(e, current.tasks, current.isNative === true)
         // A move before any items still means the list is in use: no plan_steps, but no steps to fold yet either.
-        if (tasks === null) return isNativeCall(e) ? { ...current, hasNativeList: true } : current
+        // There is nothing in it to approve, though: with Approve the plan first on, the job still needs a plan.
+        if (tasks === null) return isNativeCall(e) && (current.hasPlan || !needsApproval) ? { ...current, hasNativeList: true } : current
         return {
           ...current,
-          ...(isHeld && current.approval !== 'approved' ? WAITS_FOR_START : {}),
+          ...(isItems && needsApproval && current.approval !== 'approved' ? WAITS_FOR_START : {}),
           hasPlan: true,
           isNative: true,
           hasNativeList: true,

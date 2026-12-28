@@ -6470,6 +6470,22 @@ describe("Claude Desktop's own task list", () => {
     })
   }
 
+  test('with Approve the plan first on, moving on in an old list is no plan to approve: the next job still waits for one', async ($, on) => {
+    world(on)
+    await native($)
+    await callTool($, { tool: WRAP_UP, recap: 'Built the page.' })
+    await $.turn.complete({ answer: 'Built the page.', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+    await $.command.run({ command: 'glanceflow', args: 'approve on' } as never)
+    await $.turn.start({ text: 'Now add a contact form', turnId: 't2' })
+    for (const move of [{ advance: true }, { done: [1], start: 2 }]) {
+      await callTool($, { tool: NATIVE, ...move })
+      expect((await callTool($, { tool: 'Bash', command: 'npm test' })).deny).toContain('plan_steps')
+    }
+    // It can lay one out, and that one waits for Start.
+    expect((await callTool($, { tool: PLAN, steps: ['Add the form', 'Test it'] })).deny).toBeUndefined()
+    expect((await callTool($, { tool: 'Bash', command: 'npm test' })).deny).toContain('not approved')
+  })
+
   test('advance, done and start move the steps, and wrap_up finishes the list', async ($, on) => {
     world(on)
     await native($)
