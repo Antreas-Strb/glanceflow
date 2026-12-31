@@ -3148,6 +3148,29 @@ test('askedMergeSha reads the full head commit from the approval line', () => {
   expect(askedMergeSha('All checks passed. Merge it?')).toBeNull()
 })
 
+/** The approval request as Claude may format it: its label, then the exact reply it asks for. */
+const APPROVAL_LINES = {
+  'a plain line': `Reply exactly: Approve merge ${SHA}`,
+  'a bold label': `**Reply exactly:** Approve merge ${SHA}`,
+  'a bold reply': `Reply exactly: **Approve merge ${SHA}**`,
+  'a SHA in code': `Reply exactly: Approve merge \`${SHA}\``,
+  'a code block': `Reply exactly:\n\n\`\`\`\nApprove merge ${SHA}\n\`\`\``,
+  'a Greek label': `Απάντησε ακριβώς: Approve merge ${SHA}`,
+  'a German label': `Antworte genau so: Approve merge ${SHA}`,
+}
+/** Claude's whole message at the merge gate, around one of those lines. */
+const asking = (line: string) => `https://github.com/me/site/pull/12\nChecks: 3 passed.\n${line}\nAnything else leaves the pull request open.`
+
+test('askedMergeSha reads the request however Claude formats or translates it, and not a sentence that mentions one', () => {
+  for (const line of Object.values(APPROVAL_LINES)) {
+    expect([line, askedMergeSha(asking(line))]).toEqual([line, SHA])
+    expect(askedMergeSha(asking(line.replace(SHA, SHA.slice(0, 7))))).toBeNull()
+    expect(askedMergeSha(`${line.replace(SHA, OTHER_SHA)}\nThe branch moved, so once more:\n${line}`)).toBe(SHA)
+  }
+  expect(askedMergeSha(`> **Reply exactly:** \`Approve merge ${SHA}\``)).toBe(SHA)
+  expect(askedMergeSha(`You replied \`Approve merge ${SHA}\`, but the merge failed.`)).toBeNull()
+})
+
 /** Presses ⇡ Ship it twice on the terminal band, the way the person ships. */
 async function pressShip($: Engine) {
   for (let press = 0; press < 2; press++) {
@@ -3288,6 +3311,69 @@ for (const reply of ['yes', 'ok', 'go ahead', 'no', 'cancel', `Approve merge ${O
     expect(await tries('gh pr merge 12 --squash')).toBeUndefined()
   })
 }
+
+// GlanceFlow doesn't read the last one as a request: the guard goes by the person's exact words, not by Claude's.
+for (const [form, line] of Object.entries({ ...APPROVAL_LINES, 'a sentence': `Write \`Approve merge ${SHA}\` and I will merge it.` })) {
+  test(`an exact approval after ${form} approves only that commit and keeps Ship it guarded`, async ($, on) => {
+    const { tries, ends } = await shipping($, on)
+    await ends('t2', asking(line))
+    await $.turn.start({ text: `Approve merge ${SHA}`, turnId: 't3' })
+    await callTool($, { tool: PLAN, steps: ['Merge it', 'Report back'] })
+    expect(await tries(mergeAt(OTHER_SHA))).toContain('Approve merge')
+    expect(await tries(`${mergeAt(SHA)} --admin`)).toContain('--admin or --auto')
+    expect(await tries(mergeAt(SHA))).toBeUndefined()
+    // The merge worked: Ship it is over.
+    expect(await tries('gh pr merge 12 --squash')).toBeUndefined()
+  })
+}
+
+for (const [form, line] of Object.entries(APPROVAL_LINES)) {
+  test(`${form} shows Needs you, and a reply that names another commit approves neither`, async ($, on) => {
+    const { tries, ends } = await shipping($, on)
+    await ends('t2', asking(line))
+    const shown = (await texts($, 'terminal')).join('\n')
+    expect(shown).toContain('Needs you')
+    expect(shown).toContain('Reply exactly: Approve merge')
+    await $.turn.start({ text: `Approve merge ${OTHER_SHA}`, turnId: 't3' })
+    await callTool($, { tool: PLAN, steps: ['Answer', 'Wrap up'] })
+    expect(await tries(mergeAt(SHA))).toContain('Approve merge')
+    expect(await tries(mergeAt(OTHER_SHA))).toContain('Approve merge')
+  })
+}
+
+test('with no request GlanceFlow could read, only the person approves, and one approval is still one merge attempt', async ($, on) => {
+  const { tries, failMerges, ends } = await shipping($, on)
+  await ends('t2', 'The checks passed. Tell me when to merge.')
+
+  // A background notice, another session's message, a slash command and pasted text approve nothing and don't end Ship it.
+  const approval = `Approve merge ${SHA}`
+  for (const kind of ['task-notification', 'peer', 'peer-send-message']) {
+    await $.prompt.submit({ text: approval, wait: false, origin: { kind } } as never)
+    await $.turn.start({ text: approval, turnId: kind })
+    expect([kind, await tries(mergeAt(SHA))]).toEqual([kind, expect.stringContaining('Approve merge')])
+    await ends(kind)
+  }
+  for (const text of [`/ship ${approval}`, `<pasted_content>${approval}</pasted_content>`]) {
+    await $.turn.start({ text, turnId: text })
+    expect([text, await tries(mergeAt(SHA))]).toEqual([text, expect.stringContaining('Approve merge')])
+    await ends(text)
+  }
+
+  await $.prompt.submit({ text: approval, wait: false, origin: { kind: 'composer' } } as never)
+  await $.turn.start({ text: approval, turnId: 't3' })
+  await callTool($, { tool: PLAN, steps: ['Merge it', 'Report back'] })
+  failMerges(true)
+  expect(await tries(mergeAt(SHA))).toBeUndefined()
+  expect(await tries(mergeAt(SHA))).toContain('Approve merge')
+  await ends('t3', 'The merge failed: the branch is out of date.')
+
+  // The failed merge needs a fresh approval, and the person's exact words are one.
+  await $.turn.start({ text: approval, turnId: 't4' })
+  failMerges(false)
+  expect(await tries(mergeAt(OTHER_SHA))).toContain('Approve merge')
+  expect(await tries(mergeAt(SHA))).toBeUndefined()
+  expect(await tries('gh pr merge 12 --squash')).toBeUndefined()
+})
 
 test('Ship it stays guarded through its own first turn, background turns, slash commands and pasted text', async ($, on) => {
   const { ask, tries, ends } = await shipping($, on)
