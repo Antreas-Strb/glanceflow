@@ -445,7 +445,7 @@ const ASKS: Record<string, () => string> = {
   'Running a command': () => tr('run a command'),
 }
 
-// German puts the verb last: "Darf Claude app.ts ändern?" Other activities keep their words first.
+// German puts the verb last: "Darf Claude app.ts ändern?" Other activities name their target in brackets.
 const GERMAN_TARGET_FIRST = new Set(['Reading files', 'Editing files', 'Writing files', 'Reading a web page'])
 
 // What a command does that a person should know before saying yes.
@@ -478,9 +478,11 @@ export function permissionWords(activity: GlanceChecklist['activity']): string |
     : asks === undefined
       ? null
       : !isCommand && activity.target
-        ? currentLang() === 'de' && GERMAN_TARGET_FIRST.has(activity.label)
-          ? `${activity.target} ${asks}`
-          : `${asks} ${activity.target}`
+        ? currentLang() !== 'de'
+          ? `${asks} ${activity.target}`
+          : GERMAN_TARGET_FIRST.has(activity.label)
+            ? `${activity.target} ${asks}`
+            : `${asks} (${activity.target})`
         : asks
   if (what === null) return null
   const risks = isCommand && activity.target ? RISKS.filter(([pattern]) => pattern.test(activity.target!)).map(([, words]) => words()) : []

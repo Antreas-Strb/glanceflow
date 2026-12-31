@@ -30,13 +30,13 @@ const SECRET_PATTERNS = [
 const ASSIGNMENT =
   /\b([A-Za-z0-9_.-]*(?:API[_-]?KEY|AUTH[_-]?TOKEN|ACCESS[_-]?TOKEN|CLIENT[_-]?SECRET|PRIVATE[_-]?KEY|ACCESS[_-]?KEY|SECRET|TOKEN|PASSWORD|PASSWD|AUTH)(?:[_.-][A-Za-z0-9_.-]*)?)(["']?\s*[=:]\s*["']?)([^\s"'`,;}{]{6,})/gi
 
-// "my password is X", "ο κωδικός μου είναι X"
+// "my password is X", "ο κωδικός μου είναι X", "meine PIN ist 1234"
 const PHRASE =
-  /(?<!\p{L})((?:password|passcode|passphrase|pin|κωδικ[όο]ς(?: πρόσβασης)?|συνθηματικ[όο])(?:\s+(?:μου|is|my))?\s*(?:is|είναι|ειναι|=|:)\s*["']?)([^\s"']{4,})/giu
+  /(?<!\p{L})((?:password|passcode|passphrase|pin|κωδικ[όο]ς(?: πρόσβασης)?|συνθηματικ[όο])(?:\s+(?:μου|is|my))?\s*(?:is|(?:ist|lautet)(?<=pin\s+\p{L}+):?|είναι|ειναι|=|:)\s*["']?)([^\s"']{4,})/giu
 
-// "mein Passwort lautet X", "Adminpasswort: X": German builds compounds, and has its own pattern so the one above stays.
+// "mein Passwort lautet X", "Adminpasswort: X", '"passwort": "X"': German builds compounds, so it has its own pattern.
 const GERMAN_PHRASE =
-  /(?<!\p{L})((?:(?:mein|unser|dein)e?\s+)?\p{L}{0,20}(?:passwort|kennwort)(?:\s+(?:ist|lautet)(?!\p{L})\s*:?|\s*[=:])\s*["']?)([^\s"']{4,})/giu
+  /(?<!\p{L})((?:(?:mein|unser|dein)e?\s+)?\p{L}{0,20}(?:passwort|kennwort)(?:\s+(?:ist|lautet)(?!\p{L})(?:\s*:)?|["']?\s*[=:])\s*["']?)([^\s"']{4,})/giu
 
 /** "Das Passwort ist falsch" is prose: without "mein" or a colon, a German password needs a digit or a symbol. */
 const isGermanSecret = (head: string, value: string) =>

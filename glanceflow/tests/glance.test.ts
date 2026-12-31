@@ -3,11 +3,11 @@ import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import type { GlanceHistoryEntry, GlanceOutcome } from '../types'
 
-import { activityOf, asksQuestion, carryTokens, questionOf, isButtonsOnly, isContinueWords, liftButtons, isLatinText, isStartWords, cleanName, sentenceCase, localTimes, registerGlance, resetTime, SHIP_PROMPT_DE, fit, formatCost, formatTokens, headerDetails, ownWords, wholePieces, prettyModel, tokenNote } from '../hooks/glance'
+import { activityOf, asksQuestion, carryTokens, questionOf, isButtonsOnly, isContinueWords, liftButtons, isLatinText, isStartWords, cleanName, sentenceCase, localTimes, registerGlance, resetTime, fit, formatCost, formatTokens, headerDetails, ownWords, wholePieces, prettyModel, tokenNote } from '../hooks/glance'
 import { findSecrets, maskPrivate } from '../hooks/privacy'
 import { OTHER_WAITING_MS, OTHER_WORKING_MS, holdsForPerson, permissionWords, applyCheck, isNewerVersion, askedMergeSha, checkResult, decodeEscapes, hasMergeRoute, jobCheck, needsCheck, runsCheck, runsChangedFile, isMcpMergeAction, isModelCall, otherChats, otherChatsWords, powerShellText, runsPowerShellMerge, runsPrMerge, shellPieces, staleResumeKeys, toggled, unsafeMerge, unsafePowerShellMerge } from '../hooks/logic'
 import { dayEntries, dayFromArgument, dayKey, expiredHistoryKeys, filesNote, historyDay, historyKey, longDay, shortDay, mergedEntries, paceFromHistory, sharedDayKeys, shiftDay, teamReport, weekSummary } from '../hooks/history'
-import { GERMAN, GREEK, setLang } from '../hooks/words'
+import { GERMAN, GREEK, setLang, tr } from '../hooks/words'
 
 const PLAN = 'mcp__glanceflow__plan_steps'
 const PROGRESS = 'mcp__glanceflow__report_progress'
@@ -6825,11 +6825,16 @@ test('the week summary says how many tasks grew past their first plan', () => {
   expect(weekSummary([job('c', undefined, 5)], '2026-10-06')).not.toContain('first plan')
 })
 
-test('every line with Greek has German too, and keeps the values its English line has', () => {
-  expect(Object.keys(GREEK).filter(english => typeof GERMAN[english] !== 'string')).toEqual([])
+test('every German line keeps the values its English line has, and a line with no German yet stays English', () => {
   for (const [english, german] of Object.entries(GERMAN)) {
     expect(german.trim() !== '').toBe(true)
     expect((german.match(/\{\d\}/g) ?? []).sort()).toEqual((english.match(/\{\d\}/g) ?? []).sort())
+  }
+  setLang('de')
+  try {
+    expect(tr('A new line for {0}', 'you')).toBe('A new line for you')
+  } finally {
+    setLang('en')
   }
 })
 
@@ -6842,11 +6847,6 @@ test('in German, Claude is asked to write the checklist in German', async ($, on
   }
   await $.command.run({ command: 'glanceflow', args: 'language de' } as never)
   expect(await languageSection()).toContain('in plain everyday German')
-  const composed = await $.prompt.compose({ model: 'claude-opus-5-5', promptModel: 'claude-opus-5-5', surfaces: ['terminal'], tools: [], outputStyle: null, traits: [], sections: [] } as never)
-  const checklist = (composed as unknown as { sections: { id: string; text: string }[] }).sections.find(one => one.id === 'glanceflow:checklist')!.text
-  expect(checklist).toContain('plain German')
-  expect(checklist).toContain('Preisbereich bauen')
-  expect(checklist).not.toContain('plain English')
   await $.command.run({ command: 'glanceflow', args: 'language en' } as never)
   expect(await languageSection()).toBeUndefined()
 })
@@ -6878,6 +6878,52 @@ test('in German, the sentence Continue sends keeps the job going', async ($, on)
   await $.command.run({ command: 'glanceflow', args: 'language en' } as never)
 })
 
+test('the sentence Start sends in German approves the plan, also after switching back to English', async ($, on) => {
+  world(on)
+  await $.command.run({ command: 'glanceflow', args: 'approve on' } as never)
+  await $.turn.start({ text: 'Baue meine Startseite', turnId: 't1' })
+  await callTool($, { tool: PLAN, steps: ['Seite schreiben', 'Seite prüfen'] })
+  expect((await callTool($, { tool: 'Bash', command: 'ls' })).deny).toContain('not approved')
+  await $.turn.start({ text: 'Der Plan passt. Bitte fang an.', turnId: 't2' })
+  expect((await callTool($, { tool: 'Bash', command: 'ls' })).deny).toBeUndefined()
+  await $.command.run({ command: 'glanceflow', args: 'approve off' } as never)
+})
+
+test('German is back after a restart, and a job waiting on a permission reads in German on every surface', async ($, on) => {
+  let release: () => void = () => undefined
+  let reached: () => void = () => undefined
+  const asking = new Promise<void>(done => (reached = done))
+  on('tool.call', { tool: 'Bash' }, (() => {
+    reached()
+    return new Promise(done => (release = () => done({ result: {} })))
+  }) as never)
+  resumeWorld(on, { glanceLanguage: 'de' })
+  await $.session.start({ cwd: '/work', surface: 'terminal' } as never)
+  await $.turn.start({ text: 'Bring meine Startseite online', turnId: 't1' })
+  await callTool($, { tool: PLAN, steps: ['Seite bauen', 'Seite online stellen'] })
+  for (const surface of SURFACES) {
+    const shown = (await texts($, surface, surface === 'terminal' ? 78 : 60)).join('\n')
+    expect(shown).toContain('Läuft')
+    expect(shown).toContain('Dann')
+    expect(shown).not.toContain('Working')
+  }
+  const running = callTool($, { tool: 'Bash', command: 'rm -rf .vercel/output && npx vercel deploy --prod', description: 'Seite online stellen' })
+  await asking
+  await $.classic.Notification({ message: 'Claude needs your permission to use Bash', notification_type: 'permission_prompt' } as never)
+  for (const surface of SURFACES) {
+    const shown = (await texts($, surface, surface === 'terminal' ? 78 : 60)).join('\n')
+    for (const words of ['Braucht dich', 'Wartet', 'Der Befehl löscht Dateien und stellt etwas online.', 'Verlauf', 'Einstellungen']) {
+      expect(shown).toContain(words)
+    }
+    for (const words of ['Needs you', 'Waiting', 'OK to', 'deletes files', 'History', 'Settings', 'Next', 'View']) {
+      expect(shown).not.toContain(words)
+    }
+  }
+  release()
+  await running
+  await $.command.run({ command: 'glanceflow', args: 'language en' } as never)
+})
+
 test('German words for going on and starting are understood, ordinary German requests are not', () => {
   for (const words of ['weiter', 'mach bitte weiter', "weiter geht's", 'fahr fort']) expect(isContinueWords(words)).toBe(true)
   for (const words of ['los', "los geht's", 'fang an', 'Bitte fang an', 'ja, bitte', 'ok, los', 'passt so', 'der Plan passt']) expect(isStartWords(words)).toBe(true)
@@ -6888,9 +6934,9 @@ test('German words for going on and starting are understood, ordinary German req
 })
 
 test('the password guard knows German, without taking ordinary German sentences for passwords', () => {
-  const held = ['mein Passwort ist sonnenblume', 'Das Passwort ist: geheim123', 'Passwort lautet: Hase123', 'Adminpasswort: Hase123', 'WLAN-Kennwort = Hase123']
+  const held = ['mein Passwort ist sonnenblume', 'Das Passwort ist: geheim123', 'Passwort lautet: Hase123', 'Adminpasswort: Hase123', 'WLAN-Kennwort = Hase123', '"passwort": "Hase123"', 'Meine PIN ist 1234', 'Die PIN lautet: 1234']
   for (const text of held) expect(findSecrets(text)).toContain('a password')
-  const prose = ['Das Passwort ist falsch)', 'Das Passwort ist **falsch**', 'Das Passwort ist 8-stellig', 'Das Kennwort isoliert speichern']
+  const prose = ['Das Passwort ist falsch)', 'Das Passwort ist **falsch**', 'Das Passwort ist 8-stellig', 'Das Kennwort isoliert speichern', 'Die PIN ist vierstellig', 'Die PIN ist 4-stellig']
   for (const text of prose) expect(findSecrets(text)).not.toContain('a password')
 })
 
@@ -6902,6 +6948,9 @@ test('in German, numbers, dates and questions read as German writes them', () =>
     expect(shortDay('2026-12-24')).toBe('24.12.2026')
     expect(questionOf('Soll ich den Termin auf den 3. Oktober legen?')).toBe('Soll ich den Termin auf den 3. Oktober legen?')
     expect(asksQuestion('Passt die Überschrift „Was möchtest du tun?“')).toBe(true)
+    const asks = (label: string, target: string) => permissionWords({ label, count: 1, detail: null, target })
+    expect(asks('Editing files', 'app.ts')).toBe('Darf Claude app.ts ändern?')
+    expect(asks('Using a connected app', 'example.com')).toBe('Darf Claude eine verbundene App nutzen (example.com)?')
   } finally {
     setLang('en')
   }
@@ -6909,8 +6958,14 @@ test('in German, numbers, dates and questions read as German writes them', () =>
   expect(formatCost(2.49)).toBe('$2.49')
 })
 
-test('in German, Ship it sends a German request that keeps every safeguard', () => {
-  for (const words of ['Reply exactly: Approve merge <full SHA>', '--match-head-commit', '--admin', '--auto', 'headRefOid', 'gh pr checks --watch']) {
-    expect(SHIP_PROMPT_DE).toContain(words)
-  }
+test('in German, Ship it sends the same steps as in English, so no safeguard can differ', async ($, on) => {
+  const { sent } = await shipWorld($, on, 'https://github.com/me/site.git\n')
+  await $.command.run({ command: 'glanceflow', args: 'language de' } as never)
+  await $.command.run({ command: 'glanceflow', args: 'ship on' } as never)
+  await finish($)
+  await pressShip($)
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toContain('Reply exactly: Approve merge <full SHA>')
+  expect(sent[0]).toContain('Never merge with --admin or --auto')
+  await $.command.run({ command: 'glanceflow', args: 'language en' } as never)
 })

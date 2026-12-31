@@ -21,6 +21,9 @@ export function tr(key: string, ...values: readonly (string | number)[]): string
   return values.reduce<string>((out, value, at) => out.replaceAll(`{${at}}`, String(value)), text)
 }
 
+/** Whether `text` is this English line or a translation of it: the language may have changed since it was sent. */
+export const isLine = (text: string, english: string): boolean => text === english || text === GREEK[english] || text === GERMAN[english]
+
 /**
  * German for each English line GlanceFlow shows: everyday words, "du" throughout. Product names and /glanceflow commands
  * stay as they are. Plan → Plan, History → Verlauf, Settings → Einstellungen, Needs you → Braucht dich.
@@ -73,6 +76,11 @@ export const GERMAN: Readonly<Record<string, string>> = {
   'Decided on its own': 'Von Claude selbst entschieden',
   'helper': 'Helfer',
   '{0} effort': 'Aufwand {0}',
+  'low#effort': 'niedrig',
+  'medium#effort': 'mittel',
+  'high#effort': 'hoch',
+  'xhigh#effort': 'sehr hoch',
+  'max#effort': 'maximal',
   'Working on it': 'Arbeitet daran',
   'Working on your request': 'Arbeitet an deiner Anfrage',
   'Understand your request': 'Deine Anfrage verstehen',
@@ -82,7 +90,7 @@ export const GERMAN: Readonly<Record<string, string>> = {
   'Ask Claude for something: its plan shows here': 'Bitte Claude um etwas: Sein Plan erscheint hier',
   'GlanceFlow is off: Claude Code shows everything as usual': 'GlanceFlow ist aus: Claude Code zeigt alles wie gewohnt',
   'No plan yet': 'Noch kein Plan',
-  'Chat tidied up. Claude kept a checkpoint of the work.': 'Chat aufgeräumt. Claude hat einen Zwischenstand der Arbeit gesichert.',
+  'Chat tidied up. Claude kept a checkpoint of the work.': 'Chat aufgeräumt. Der Zwischenstand ist gesichert.',
 
   // Marks a screen reader says
   'Status': 'Status',
@@ -94,6 +102,7 @@ export const GERMAN: Readonly<Record<string, string>> = {
   'Files': 'Dateien',
   'Runs': 'Befehl',
   'To do': 'Offen',
+  '{0}%': '{0} %',
   '{0}% done': '{0} % fertig',
   'Card {0} of {1}': 'Karte {0} von {1}',
 
@@ -130,21 +139,25 @@ export const GERMAN: Readonly<Record<string, string>> = {
   'Off': 'Aus',
   'On': 'An',
 
+  // What Continue and Start send as the person's own words
+  'Please continue where you left off.': 'Bitte mach dort weiter, wo du aufgehört hast.',
+  'The plan looks good. Please start.': 'Der Plan passt. Bitte fang an.',
+
   // Usage, limits and a full chat
   "You've used {0}% of your {1} limit": 'Du hast {0} % deines Limits ({1}) verbraucht',
   '{0}. It resets {1}.': '{0}. Es wird {1} zurückgesetzt.',
   'plan': 'Abo',
-  '5-hour': '5 Stunden',
+  '5-hour': '5-Std.-Fenster',
   'weekly': 'Woche',
   'spending': 'Ausgaben',
   '{0} {1}%': '{0} {1} %',
   'Plan limit': 'Abo-Limit',
   'Usage: {0}': 'Verbrauch: {0}',
   'Plan usage: {0}': 'Abo-Verbrauch: {0}',
-  'chat {0}% full': 'Chat zu {0} % voll',
+  'chat {0}% full': 'Chat {0} % voll',
   'This chat is {0}% full': 'Dieser Chat ist zu {0} % voll',
   'This chat is {0}% full.': 'Dieser Chat ist zu {0} % voll.',
-  'This chat is {0}% full. Claude saves a checkpoint before tidying up.': 'Dieser Chat ist zu {0} % voll. Claude sichert vor dem Aufräumen einen Zwischenstand.',
+  'This chat is {0}% full. Claude saves a checkpoint before tidying up.': 'Chat zu {0} % voll. Claude sichert vor dem Aufräumen den Stand.',
   'tidying up keeps a checkpoint first': 'vor dem Aufräumen wird ein Zwischenstand gesichert',
 
   // Times
@@ -321,8 +334,8 @@ export const GERMAN: Readonly<Record<string, string>> = {
   'GlanceFlow speaks English now.': 'GlanceFlow spricht jetzt Deutsch.',
   'Calm mode is on: nothing moves, statuses are bold.': 'Ruhemodus ist an: Nichts bewegt sich, Statuswörter sind fett.',
   'Calm mode is off.': 'Ruhemodus ist aus.',
-  'The password guard is on: a message that looks like it has a password or key in it is held back.': 'Der Passwortschutz ist an: Eine Nachricht, die nach Passwort oder Schlüssel aussieht, wird zurückgehalten.',
-  'The password guard is off: every message is sent as you write it.': 'Der Passwortschutz ist aus: Jede Nachricht wird so gesendet, wie du sie schreibst.',
+  'The password guard is on: a message that looks like it has a password or key in it is held back.': 'Der Passwort-Wächter ist an: Eine Nachricht, die nach Passwort oder Schlüssel aussieht, wird zurückgehalten.',
+  'The password guard is off: every message is sent as you write it.': 'Der Passwort-Wächter ist aus: Jede Nachricht wird so gesendet, wie du sie schreibst.',
   'The GlanceFlow checklist is open.': 'Die GlanceFlow-Checkliste ist offen.',
   "Couldn't open the checklist: {0}.": 'Die Checkliste ließ sich nicht öffnen: {0}.',
   'The welcome shows above the prompt: press Next to go through it.': 'Die Begrüßung steht über dem Eingabefeld: Drücke „Weiter“, um sie durchzugehen.',
@@ -370,7 +383,7 @@ export const GERMAN: Readonly<Record<string, string>> = {
   'The steps and progress in plain words, with tool details out of the way. For everyone.': 'Schritte und Fortschritt in einfachen Worten, ohne Werkzeugdetails. Für alle.',
   'Also time, models and tokens per step, with the code in view. For engineers.': 'Zusätzlich Zeit, Modelle und Tokens je Schritt, mit Blick auf den Code. Für Entwickler.',
   'Claude Code as usual: no checklist, every tool row shown. The password guard keeps its own setting.':
-    'Claude Code wie gewohnt: keine Checkliste, jede Werkzeugzeile sichtbar. Der Passwortschutz hat seine eigene Einstellung.',
+    'Claude Code wie gewohnt: keine Checkliste, jede Werkzeugzeile sichtbar. Der Passwort-Wächter hat seine eigene Einstellung.',
   'Sounds': 'Töne',
   'Chime': 'Gong',
   'Chime and voice': 'Gong und Stimme',
@@ -390,18 +403,17 @@ export const GERMAN: Readonly<Record<string, string>> = {
   'Language': 'Sprache',
   "GlanceFlow's own words, and the steps Claude writes on the checklist.": 'Die Texte von GlanceFlow und die Schritte, die Claude in die Checkliste schreibt.',
   'Calm mode': 'Ruhemodus',
-  '{0}%#choice': '{0} %',
   'Nothing on screen moves, and statuses read in bold.': 'Nichts auf dem Bildschirm bewegt sich, Statuswörter sind fett.',
   'Bars and spinners move while Claude works. Turn on for a still screen.': 'Balken und Kreisel bewegen sich, während Claude arbeitet. Einschalten für ein ruhiges Bild.',
   'Approve the plan first': 'Erst den Plan freigeben',
   'Claude shows its plan and waits. Press {0}, or tell Claude what to change.': 'Claude zeigt seinen Plan und wartet. Drücke „{0}“ oder sag Claude, was er ändern soll.',
   'Finish on GitHub': 'Auf GitHub abschließen',
   'A finished job offers Ship it: Claude tidies the changes, opens a pull request and merges once you approve.':
-    'Eine fertige Aufgabe bietet „Abliefern“ an: Claude räumt die Änderungen auf, öffnet einen Pull Request und übernimmt die Änderungen, sobald du zustimmst.',
+    'Eine fertige Aufgabe bietet „Abliefern“ an: Claude räumt die Änderungen auf, öffnet einen Pull Request und führt ihn zusammen (Merge), sobald du zustimmst.',
   'Finished jobs stay on their branch. Turn on for a Ship it button in GitHub projects.': 'Fertige Aufgaben bleiben auf ihrem Branch. Einschalten für den Knopf „Abliefern“ in GitHub-Projekten.',
-  'Password guard': 'Passwortschutz',
+  'Password guard': 'Passwort-Wächter',
   'A message that looks like it has a password or key in it is held back. Press Enter again to send it anyway.':
-    'Eine Nachricht, die nach Passwort oder Schlüssel aussieht, wird zurückgehalten. Erneutes Drücken der Eingabetaste sendet sie trotzdem.',
+    'Eine Nachricht, die nach Passwort oder Schlüssel aussieht, wird zurückgehalten. Drücke noch einmal Enter, um sie trotzdem zu senden.',
   'Every message is sent as you write it, and everything shows in full: emails, passwords and keys too.':
     'Jede Nachricht wird so gesendet, wie du sie schreibst, und alles wird vollständig angezeigt: auch E-Mail-Adressen, Passwörter und Schlüssel.',
   'Tidy up the chat': 'Chat aufräumen',
