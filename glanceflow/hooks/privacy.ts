@@ -40,7 +40,7 @@ const GERMAN_PHRASE =
 
 /** "Das Passwort ist falsch" is prose: without "mein" or a colon, a German password needs a digit or a symbol. */
 const isGermanSecret = (head: string, value: string) =>
-  /^(?:mein|unser|dein)|[=:]\s*["']?$/iu.test(head) || /[^\p{L}-]/u.test(value.replace(/^[(*“„…]+|[).,!?;:*“”…]+$/gu, '')) && !/^\d+-\p{L}+[).,!?]*$/u.test(value)
+  /^(?:mein|unser|dein)|[=:]\s*["']?$/iu.test(head) || /[^\p{L}-]/u.test(value.replace(/^[(*“„…]+|(?<![).,!?;:*“”…])[).,!?;:*“”…]+$/gu, '')) && !/^\d+-\p{L}+[).,!?]*$/u.test(value)
 
 /** A plain word after "auth:" or "OAuth:" is a setting; a key has a digit, a symbol or length. */
 const isCredential = (name: string, value: string) =>

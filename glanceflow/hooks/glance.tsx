@@ -831,9 +831,9 @@ const nameJob = async ($: $, text: string, jobId: string) => {
     if (!answer.isAnswered) {
       return
     }
-    const named = cleanName((answer.text.split('\n')[0] ?? '').replace(/["'.„“‚‘]/g, ''))
-    // German nouns keep their capital.
-    const title = currentLang() === 'de' ? named : sentenceCase(named)
+    const first = answer.text.split('\n')[0] ?? ''
+    // German nouns keep their capital, and German has quotes of its own.
+    const title = currentLang() === 'de' ? cleanName(first.replace(/["'.„“”‚‘’]/g, '')) : sentenceCase(cleanName(first.replace(/["'.]/g, '')))
     await change($, list => (list.jobId === jobId ? { ...list, title } : list))
   } catch {
     // The placeholder title stays.

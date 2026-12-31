@@ -6924,6 +6924,55 @@ test('German is back after a restart, and a job waiting on a permission reads in
   await $.command.run({ command: 'glanceflow', args: 'language en' } as never)
 })
 
+test('in German, the Continue and Start buttons send German sentences', async ($, on) => {
+  const sent: string[] = []
+  world(on)
+  on('prompt.submit', (_, e) => {
+    sent.push(e.text)
+    return { text: e.text }
+  })
+  const press = async (key: string) => {
+    const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+    await ui.press({ key })
+    await ui.unmount()
+  }
+  await $.command.run({ command: 'glanceflow', args: 'language de' } as never)
+  await $.command.run({ command: 'glanceflow', args: 'approve on' } as never)
+  await $.turn.start({ text: 'Baue meine Startseite', turnId: 't1' })
+  await callTool($, { tool: PLAN, steps: ['Seite schreiben', 'Seite prüfen'] })
+  await press('start')
+  await $.turn.start({ text: sent[0]!, turnId: 't2' })
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: true, turnId: 't2', reason: 'aborted' })
+  await press('continue')
+  expect(sent).toEqual(['Der Plan passt. Bitte fang an.', 'Bitte mach dort weiter, wo du aufgehört hast.'])
+  await $.command.run({ command: 'glanceflow', args: 'approve off' } as never)
+  await $.command.run({ command: 'glanceflow', args: 'language en' } as never)
+})
+
+test("a German job's name keeps its capitals, and an English one keeps its quotes", async ($, on) => {
+  let name = '„Meine Startseite bauen“'
+  const clock = mock.clock(on, { now: 1_000_000 })
+  mock.store(on)
+  on('model.complete', () => ({ value: { isAnswered: true, text: name, usage: {} } as never }))
+  on('tool.call', () => ({ result: {} as never }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+  const shown = async () => (await texts($, 'terminal')).join('\n')
+  await $.command.run({ command: 'glanceflow', args: 'language de' } as never)
+  await $.turn.start({ text: 'Bau meine Startseite', turnId: 't1' })
+  await callTool($, { tool: PLAN, steps: ['Seite schreiben', 'Seite prüfen'] })
+  await clock.advance(1)
+  expect(await shown()).toContain('Meine Startseite bauen')
+  expect(await shown()).not.toContain('„')
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: true, turnId: 't1', reason: 'aborted' })
+  await $.command.run({ command: 'glanceflow', args: 'language en' } as never)
+  name = 'Fix The “Buy” Button'
+  await $.turn.start({ text: 'Fix the buy button', turnId: 't2' })
+  await callTool($, { tool: PLAN, steps: ['Fix it', 'Check it'] })
+  await clock.advance(1)
+  expect(await shown()).toContain('“Buy”')
+})
+
 test('German words for going on and starting are understood, ordinary German requests are not', () => {
   for (const words of ['weiter', 'mach bitte weiter', "weiter geht's", 'fahr fort']) expect(isContinueWords(words)).toBe(true)
   for (const words of ['los', "los geht's", 'fang an', 'Bitte fang an', 'ja, bitte', 'ok, los', 'passt so', 'der Plan passt']) expect(isStartWords(words)).toBe(true)
@@ -6935,9 +6984,15 @@ test('German words for going on and starting are understood, ordinary German req
 
 test('the password guard knows German, without taking ordinary German sentences for passwords', () => {
   const held = ['mein Passwort ist sonnenblume', 'Das Passwort ist: geheim123', 'Passwort lautet: Hase123', 'Adminpasswort: Hase123', 'WLAN-Kennwort = Hase123', '"passwort": "Hase123"', 'Meine PIN ist 1234', 'Die PIN lautet: 1234']
-  for (const text of held) expect(findSecrets(text)).toContain('a password')
+  for (const text of held) {
+    expect(findSecrets(text)).toContain('a password')
+    expect(maskPrivate(text)).toContain('••••')
+  }
   const prose = ['Das Passwort ist falsch)', 'Das Passwort ist **falsch**', 'Das Passwort ist 8-stellig', 'Das Kennwort isoliert speichern', 'Die PIN ist vierstellig', 'Die PIN ist 4-stellig']
-  for (const text of prose) expect(findSecrets(text)).not.toContain('a password')
+  for (const text of prose) {
+    expect(findSecrets(text)).not.toContain('a password')
+    expect(maskPrivate(text)).toBe(text)
+  }
 })
 
 test('in German, numbers, dates and questions read as German writes them', () => {
@@ -6960,12 +7015,18 @@ test('in German, numbers, dates and questions read as German writes them', () =>
 
 test('in German, Ship it sends the same steps as in English, so no safeguard can differ', async ($, on) => {
   const { sent } = await shipWorld($, on, 'https://github.com/me/site.git\n')
-  await $.command.run({ command: 'glanceflow', args: 'language de' } as never)
-  await $.command.run({ command: 'glanceflow', args: 'ship on' } as never)
-  await finish($)
-  await pressShip($)
-  expect(sent).toHaveLength(1)
-  expect(sent[0]).toContain('Reply exactly: Approve merge <full SHA>')
-  expect(sent[0]).toContain('Never merge with --admin or --auto')
+  for (const language of ['en', 'de']) {
+    await $.command.run({ command: 'glanceflow', args: `language ${language}` } as never)
+    await $.command.run({ command: 'glanceflow', args: 'ship on' } as never)
+    await $.turn.start({ text: 'Fix the menu again', turnId: 't1' })
+    await callTool($, { tool: PLAN, steps: ['Fix it', 'Check it'] })
+    await finish($)
+    await pressShip($)
+    // Off ends this Ship it at once, so the next round starts clean.
+    await $.command.run({ command: 'glanceflow', args: 'ship off' } as never)
+  }
   await $.command.run({ command: 'glanceflow', args: 'language en' } as never)
+  expect(sent).toHaveLength(2)
+  expect(sent[0]).toContain('Reply exactly: Approve merge <full SHA>')
+  expect(sent[1]).toBe(sent[0]!)
 })
