@@ -218,6 +218,7 @@ The button above the prompt cycles Simple, Details and Off; in the Desktop app t
 - In Greek, voice mode speaks Greek, which needs a Greek voice installed on the computer. Short times read `5λ 20δ` (minutes, seconds). In the detailed view at about 80 columns, a step's time note can get cut.
 - In German, voice mode speaks German, which needs a German voice installed on the computer. Short times read `5 min 20 s`.
 - The Desktop app draws its own one-line tool summary ("Used 3 tools"); a mod can't hide it.
+- In the Desktop app, a chat you haven't opened, such as one Claude starts in the background, isn't held for a plan. With **Approve the plan first** on, Claude can run commands there until its plan is in; then it waits for **Start**.
 - The VS Code extension (2.1.299 or later) draws no band above the prompt, so there the checklist opens in a **GlanceFlow** panel: above the prompt box in a narrow chat, beside it in one 800 pixels or wider. Closed, it comes back with `/glanceflow show`. Buttons there have no hotkeys: click them.
 - Pattern matching can't catch every secret written in plain words.
 - **Update to …** runs Claude Code's own `claude plugin` commands, so `claude` must be on the app's PATH. If it can't run them, the Version row shows the command to run in a terminal.
