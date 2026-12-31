@@ -2166,6 +2166,9 @@ export function registerGlance(on: On): void {
       if (pending !== null) {
         isDeclining = text !== `Approve merge ${pending}`
         if (!isDeclining) approvedSha = pending
+      } else if (/^Approve merge [0-9a-f]{40}$/.test(text)) {
+        // No request askedMergeSha could read: the person's exact words still approve the one commit they name.
+        approvedSha = text.slice(-40)
       } else if (isShipTurnNext) {
         isShipTurnNext = false
       } else if (!hasFailedMerge && text !== CONTINUE_TEXT && !isContinueWords(text)) {

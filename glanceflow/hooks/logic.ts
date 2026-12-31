@@ -595,9 +595,12 @@ export function asksQuestion(answer: string): boolean {
   return /[?？؟]$/.test(end) || (end.endsWith(';') && /\p{Script=Greek}/u.test(end))
 }
 
-/** The full head SHA Ship it last asked the person to approve ("Reply exactly: Approve merge <SHA>"), or null. */
+/**
+ * The full head SHA Ship it last asked the person to approve ("Reply exactly: Approve merge <SHA>"), or null. Bold, code
+ * blocks and translated labels count: the approval starts a line or follows a colon, with only marks before it.
+ */
 export function askedMergeSha(answer: string): string | null {
-  return [...answer.matchAll(/Reply exactly:\s*`?Approve merge ([0-9a-f]{40})`?/g)].pop()?.[1] ?? null
+  return [...answer.matchAll(/(?:^|:)[^\p{L}\p{N}:\n]*Approve merge ([0-9a-f]{40})/gmu)].pop()?.[1] ?? null
 }
 
 /**
