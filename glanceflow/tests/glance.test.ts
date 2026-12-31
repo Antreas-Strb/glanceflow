@@ -6394,6 +6394,98 @@ describe("Claude Desktop's own task list", () => {
     expect((await callTool($, { tool: WRAP_UP, recap: 'Done' })).deny).toBeUndefined()
   })
 
+  /** Claude sends its list and a command in one message: the command starts while the list call still runs. */
+  const together = async ($: Engine, on: On, answer: () => unknown, list: object = { items: items(STEPS) }) => {
+    let release = () => {}
+    const held = new Promise<void>(resolve => (release = resolve))
+    world(on, (async (_: unknown, e: { tool: string }) => {
+      if (e.tool !== NATIVE) return { result: {} }
+      await held
+      return answer()
+    }) as never)
+    return async () => {
+      await $.turn.start({ text: 'Build my landing page', turnId: 't1' })
+      const listing = callTool($, { tool: NATIVE, ...list }).catch(() => undefined)
+      const command = callTool($, { tool: 'Bash', command: 'npm test' })
+      release()
+      await listing
+      return (await command).deny
+    }
+  }
+
+  test('a command sent in the same message as its list is not refused for having no plan', async ($, on) => {
+    const send = await together($, on, () => ({ result: {} }))
+    expect(await send()).toBeUndefined()
+  })
+
+  for (const [what, answer, list] of [
+    ['fails', () => ({ result: {}, isError: true, text: 'The list is turned off.' }), undefined],
+    ['is refused', () => ({ deny: 'Not now.' }), undefined],
+    ['breaks', () => Promise.reject(new Error('gone')), undefined],
+    ['holds nothing it recognises', () => ({ result: {} }), { items: 'none' }],
+  ] as [string, () => unknown, object | undefined][]) {
+    test(`a command sent with a list that ${what} still waits for a plan`, async ($, on) => {
+      const send = await together($, on, answer, list)
+      expect(await send()).toContain('plan_steps')
+    })
+  }
+
+  test('a command sent with a list that never finishes is refused after a short wait, not let through', async ($, on) => {
+    let release = () => {}
+    const held = new Promise(resolve => (release = () => resolve({ result: {} })))
+    const clock = world(on, ((_: unknown, e: { tool: string }) => (e.tool === NATIVE ? held : { result: {} })) as never)
+    await $.turn.start({ text: 'Build my landing page', turnId: 't1' })
+    const listing = callTool($, { tool: NATIVE, items: items(STEPS) })
+    const command = callTool($, { tool: 'Bash', command: 'npm test' })
+    await clock.advance(5_000)
+    expect((await command).deny).toContain('plan_steps')
+    release()
+    await listing
+  })
+
+  test('with Approve the plan first on, a command sent with the list waits for Start', async ($, on) => {
+    const send = await together($, on, () => ({ result: {} }))
+    await $.command.run({ command: 'glanceflow', args: 'approve on' } as never)
+    expect(await send()).toContain('not approved')
+  })
+
+  // A few spread over the whole time the list becomes the plan, and more at once than an update has tries.
+  for (const [count, gap] of [
+    [16, 16],
+    [70, 1],
+  ] as const) {
+    test(`with Approve the plan first on, none of ${count} commands sent with the list slips past Start`, async ($, on) => {
+      world(on)
+      await $.command.run({ command: 'glanceflow', args: 'approve on' } as never)
+      await $.turn.start({ text: 'Build my landing page', turnId: 't1' })
+      const listing = callTool($, { tool: NATIVE, items: items(STEPS) })
+      const commands: Promise<{ deny?: string }>[] = []
+      for (let sent = 0; sent < count; sent++) {
+        commands.push(callTool($, { tool: 'Bash', command: 'npm test' }))
+        for (let tick = 0; tick < gap; tick++) await Promise.resolve()
+      }
+      await listing
+      const ran = (await Promise.all(commands)).filter(one => one.deny === undefined)
+      expect(ran.length).toBe(0)
+    })
+  }
+
+  test('with Approve the plan first on, moving on in an old list is no plan to approve: the next job still waits for one', async ($, on) => {
+    world(on)
+    await native($)
+    await callTool($, { tool: WRAP_UP, recap: 'Built the page.' })
+    await $.turn.complete({ answer: 'Built the page.', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
+    await $.command.run({ command: 'glanceflow', args: 'approve on' } as never)
+    await $.turn.start({ text: 'Now add a contact form', turnId: 't2' })
+    for (const move of [{ advance: true }, { done: [1], start: 2 }]) {
+      await callTool($, { tool: NATIVE, ...move })
+      expect((await callTool($, { tool: 'Bash', command: 'npm test' })).deny).toContain('plan_steps')
+    }
+    // It can lay one out, and that one waits for Start.
+    expect((await callTool($, { tool: PLAN, steps: ['Add the form', 'Test it'] })).deny).toBeUndefined()
+    expect((await callTool($, { tool: 'Bash', command: 'npm test' })).deny).toContain('not approved')
+  })
+
   test('advance, done and start move the steps, and wrap_up finishes the list', async ($, on) => {
     world(on)
     await native($)
