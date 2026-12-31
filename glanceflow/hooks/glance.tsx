@@ -2156,10 +2156,9 @@ export function registerGlance(on: On): void {
     enteringFrom = null
     const text = isTyped ? ownWords(e.text) : ''
     // Ship it, on a turn the person started (not a continuation or a slash command). Only the exact reply
-    // "Approve merge <SHA>" approves, and only that head commit. Any other reply to a pending request, even one that
-    // names another SHA, declines it: the pull request stays open, the guard holds for that whole turn, and Ship it
-    // ends with it. A later turn of the person's own, with nothing pending and no failed merge to retry, means they
-    // moved on, and Ship it ends.
+    // "Approve merge <SHA>" to a pending request approves that head commit. Any other reply declines it: the pull
+    // request stays open, the guard holds for that whole turn, and Ship it ends with it. A later turn of the person's
+    // own, with nothing pending and no failed merge to retry, means they moved on, and Ship it ends.
     approvedSha = null
     if (isShipping && text && !text.startsWith('/')) {
       const pending = askedSha
@@ -2168,7 +2167,7 @@ export function registerGlance(on: On): void {
         isDeclining = text !== `Approve merge ${pending}`
         if (!isDeclining) approvedSha = pending
       } else if (/^Approve merge [0-9a-f]{40}$/.test(text)) {
-        // No request askedMergeSha could read, yet the person's exact words name the one commit they approve.
+        // No request askedMergeSha could read: the person's exact words still approve the one commit they name.
         approvedSha = text.slice(-40)
       } else if (isShipTurnNext) {
         isShipTurnNext = false

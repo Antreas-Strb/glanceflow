@@ -596,12 +596,11 @@ export function asksQuestion(answer: string): boolean {
 }
 
 /**
- * The full head SHA Ship it last asked the person to approve ("Reply exactly: Approve merge <SHA>"), or null. Claude may
- * write that line in bold, in a code block or with its label translated: the approval counts when it starts a line or
- * follows a colon, with only marks (** ` > ") before it. A sentence that mentions one does not.
+ * The full head SHA Ship it last asked the person to approve ("Reply exactly: Approve merge <SHA>"), or null. Bold, code
+ * blocks and translated labels count: the approval starts a line or follows a colon, with only marks before it.
  */
 export function askedMergeSha(answer: string): string | null {
-  return [...answer.matchAll(/(?:^|[:：])[^\p{L}\p{N}:：\n]*Approve merge [*_`]*([0-9a-f]{40})/gmu)].pop()?.[1] ?? null
+  return [...answer.matchAll(/(?:^|:)[^\p{L}\p{N}:\n]*Approve merge ([0-9a-f]{40})/gmu)].pop()?.[1] ?? null
 }
 
 /**
