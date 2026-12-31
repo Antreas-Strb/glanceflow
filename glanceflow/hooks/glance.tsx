@@ -37,7 +37,7 @@ import {
   growthWords,
 } from './history'
 import { findSecrets, maskPrivate, setMasking } from './privacy'
-import { currentLang, setLang, tr } from './words'
+import { currentLang, isLine, setLang, tr } from './words'
 import type { Lang } from './words'
 import { holdsForPerson,
   MAX_DETAIL,
@@ -342,6 +342,13 @@ const GREEK_SECTION = `# GlanceFlow language
 The person reads GlanceFlow in Greek. Write plan_steps' steps and done_when, report_progress' summary, for_you and
 decided, and the one-line description of each tool call in plain everyday Greek, not English. Every rule above about
 plain words applies to that Greek: short, a verb first in step names, no file names, commands or code.`
+
+const GERMAN_SECTION = `# GlanceFlow language
+The person reads GlanceFlow in German. Write plan_steps' steps and done_when, outcome, out_of_scope, report_progress'
+summary, for_you, decided and later, and the one-line description of each tool call in plain everyday German, not
+English, addressing the person as "du", with real umlauts (ä, ö, ü, ß). Where a rule above or a tool description says
+plain English, write German instead. Every rule above about plain words applies to that German: short, the verb last in
+step names (like "Preisliste bauen"), no file names, commands or code.`
 
 const SPINNER = ['◐', '◓', '◑', '◒']
 // How many of the day's jobs ended each way, for the History's total line.
@@ -806,7 +813,11 @@ const nameJob = async ($: $, text: string, jobId: string) => {
       effort: 'low',
       timeoutMs: 15000,
       prompt:
-        (currentLang() === 'el'
+        (currentLang() === 'de'
+          ? 'Name this request in 2 to 6 plain everyday German words, ' +
+            'like "Meine Startseite bauen", with normal German capitalisation and real umlauts. ' +
+            'Always in German, even when the request is in another language. '
+          : currentLang() === 'el'
           ? 'Name this request in 2 to 6 plain everyday Greek words that start with a verb, ' +
             'like "Φτιάξε τη σελίδα μου", in sentence case: only the first word and names get a capital. ' +
             'Always in Greek, even when the request is in another language. '
@@ -820,7 +831,9 @@ const nameJob = async ($: $, text: string, jobId: string) => {
     if (!answer.isAnswered) {
       return
     }
-    const title = sentenceCase(cleanName((answer.text.split('\n')[0] ?? '').replace(/["'.]/g, '')))
+    const first = answer.text.split('\n')[0] ?? ''
+    // German nouns keep their capital, and German has quotes of its own.
+    const title = currentLang() === 'de' ? cleanName(first.replace(/["'.„“”‚‘’]/g, '')) : sentenceCase(cleanName(first.replace(/["'.]/g, '')))
     await change($, list => (list.jobId === jobId ? { ...list, title } : list))
   } catch {
     // The placeholder title stays.
@@ -905,7 +918,7 @@ const sendAsUser = async ($: $, text: string, onFail: () => unknown, consent?: s
 }
 
 /** Sends "continue" for the person: the same job goes on, nothing to type. */
-const continueJob = ($: $) => sendAsUser($, CONTINUE_TEXT, () => $.ui.toast(tr("Couldn't continue right now. Type: continue")))
+const continueJob = ($: $) => sendAsUser($, tr(CONTINUE_TEXT), () => $.ui.toast(tr("Couldn't continue right now. Type: continue")))
 
 /** Loads one day of this project's history into the pane, and opens the pane when asked. */
 const showHistory = async ($: $, day: string, isOpening: boolean) => {
@@ -1355,7 +1368,7 @@ const holdForApproval = async ($: $): Promise<boolean> => {
 }
 
 /** The person approves the plan: the same job starts. */
-const startPlan = ($: $) => sendAsUser($, START_TEXT, () => $.ui.toast(tr("Couldn't start right now. Type: start")))
+const startPlan = ($: $) => sendAsUser($, tr(START_TEXT), () => $.ui.toast(tr("Couldn't start right now. Type: start")))
 const aimHigher = ($: $) => sendAsUser($, AIM_TEXT, () => $.ui.toast(tr("Couldn't send that right now. Ask Claude for a deeper plan.")))
 
 /** Picks Simple, Details or Off directly, as the settings panel does. */
@@ -1584,7 +1597,8 @@ export function registerGlance(on: On): void {
     const sound = await $.store.get(SOUND_KEY)
     await update($, soundAtom, () => (sound === 'chime' || sound === 'voice' ? sound : 'off'))
     isCalmMode = (await $.store.get(CALM_KEY)) === true
-    const language: Lang = (await $.store.get(LANGUAGE_KEY)) === 'el' ? 'el' : 'en'
+    const spoken = await $.store.get(LANGUAGE_KEY)
+    const language: Lang = spoken === 'el' || spoken === 'de' ? spoken : 'en'
     setLang(language)
     await update($, languageAtom, () => language)
     const isGuarded = (await $.store.get(GUARD_KEY)) !== false
@@ -1712,7 +1726,7 @@ export function registerGlance(on: On): void {
     await $.command.register({
       name: 'glanceflow',
       description:
-        'GlanceFlow: /glanceflow on|off, details on|off, sound on|voice|off, notify on|off, others on|off, calm on|off, language el|en, guard on|off, approve on|off, ship on|off, goal [text|off], week, tour, pause, continue, plan, show, checkpoint, settings, tidy [at N|off], history [yesterday|YYYY-MM-DD], handoff',
+        'GlanceFlow: /glanceflow on|off, details on|off, sound on|voice|off, notify on|off, others on|off, calm on|off, language de|el|en, guard on|off, approve on|off, ship on|off, goal [text|off], week, tour, pause, continue, plan, show, checkpoint, settings, tidy [at N|off], history [yesterday|YYYY-MM-DD], handoff',
     })
     // A reload drops the module's timers; pick the animation back up.
     syncTicker($, await read($, checklistAtom))
@@ -1747,8 +1761,8 @@ export function registerGlance(on: On): void {
     }
     if (command === 'language') {
       const choice = arg.slice('language'.length).trim()
-      const next: Lang | null = /^(el|greek|ελληνικά)$/.test(choice) ? 'el' : /^(en|english)$/.test(choice) ? 'en' : null
-      if (next === null) return { text: tr('Try /glanceflow language el or /glanceflow language en.') }
+      const next: Lang | null = /^(el|greek|ελληνικά)$/.test(choice) ? 'el' : /^(de|german|deutsch)$/.test(choice) ? 'de' : /^(en|english)$/.test(choice) ? 'en' : null
+      if (next === null) return { text: tr('Try /glanceflow language de, /glanceflow language el or /glanceflow language en.') }
       await setLanguage($, next)
       return { text: tr('GlanceFlow speaks English now.') }
     }
@@ -1886,7 +1900,7 @@ export function registerGlance(on: On): void {
     }
     if (arg === 'continue') {
       // Consent only counts if sent before this hook returns; it says Continuing only once the prompt is sent.
-      const isSent = await sendAsUser($, CONTINUE_TEXT, () => undefined, 'Typed /glanceflow continue')
+      const isSent = await sendAsUser($, tr(CONTINUE_TEXT), () => undefined, 'Typed /glanceflow continue')
       return { text: isSent ? tr('Continuing…') : tr("Couldn't continue right now. Type: continue") }
     }
     if (arg === 'handoff note') {
@@ -1957,8 +1971,9 @@ export function registerGlance(on: On): void {
         { id: `${PLUGIN}:checklist`, text: PROMPT_SECTION, scope: 'session' as const },
         // Workflow Kit plans this project's work: its plan is the checklist's, so there is one, not two.
         ...(isKitProject ? [{ id: `${PLUGIN}:workflow-kit`, text: KIT_SECTION, scope: 'session' as const }] : []),
-        // The person reads GlanceFlow in Greek: what Claude writes on the checklist is Greek too.
+        // The person reads GlanceFlow in Greek or German: what Claude writes on the checklist is in that language too.
         ...(currentLang() === 'el' ? [{ id: `${PLUGIN}:language`, text: GREEK_SECTION, scope: 'session' as const }] : []),
+        ...(currentLang() === 'de' ? [{ id: `${PLUGIN}:language`, text: GERMAN_SECTION, scope: 'session' as const }] : []),
         // The outcome beyond the task, across jobs: each plan aims at it.
         ...(goal === null
           ? []
@@ -2039,7 +2054,7 @@ export function registerGlance(on: On): void {
     const active = list.tasks.find(one => one.status === 'active')
     const activePercent = active ? stepEstimate(list, active, at).percent : undefined
     const left = timeLeft(list, at, activePercent)
-    const label = `${mark('◎')}${overallProgress(list.tasks, activePercent).percent}%${left === null ? '' : ` · ~${formatLeft(left)}`}`
+    const label = `${mark('◎')}${tr('{0}%', overallProgress(list.tasks, activePercent).percent)}${left === null ? '' : ` · ~${formatLeft(left)}`}`
 
     return next({ ...e, props: { ...e.props, modes: [label, ...e.props.modes] } })
   })
@@ -2168,7 +2183,7 @@ export function registerGlance(on: On): void {
         if (!isDeclining) approvedSha = pending
       } else if (isShipTurnNext) {
         isShipTurnNext = false
-      } else if (!hasFailedMerge && text !== CONTINUE_TEXT && !isContinueWords(text)) {
+      } else if (!hasFailedMerge && !isLine(text, CONTINUE_TEXT) && !isContinueWords(text)) {
         endShipping()
       }
     }
@@ -2177,10 +2192,10 @@ export function registerGlance(on: On): void {
       await update($, recapAtom, () => false)
     }
     const current = await read($, checklistAtom)
-    if (current !== null && current.approval === 'waiting' && (text === START_TEXT || isStartWords(text))) {
+    if (current !== null && current.approval === 'waiting' && (isLine(text, START_TEXT) || isStartWords(text))) {
       // Start, or "go ahead" typed: the plan is approved and the same job goes on.
       await change($, list => ({ ...list, approval: 'approved', phase: 'working', needsYouReason: null, isCollapsed: false }))
-    } else if (current !== null && (text === CONTINUE_TEXT || (isContinueWords(text) && !isFinished(current)))) {
+    } else if (current !== null && (isLine(text, CONTINUE_TEXT) || (isContinueWords(text) && !isFinished(current)))) {
       // The Continue button, or "continue" typed: the same job picks up again.
       await change($, list => ({
         ...list,
@@ -2871,8 +2886,8 @@ export function registerGlance(on: On): void {
           'language',
           'globe',
           tr('Language'),
-          language === 'el' ? 'Ελληνικά' : 'English',
-          choice('language', [['en', 'English'], ['el', 'Ελληνικά']], language, value => setLanguage($, value as Lang)),
+          language === 'el' ? 'Ελληνικά' : language === 'de' ? 'Deutsch' : 'English',
+          choice('language', [['en', 'English'], ['de', 'Deutsch'], ['el', 'Ελληνικά']], language, value => setLanguage($, value as Lang)),
           tr("GlanceFlow's own words, and the steps Claude writes on the checklist."),
         )}
         {group(
@@ -2920,7 +2935,7 @@ export function registerGlance(on: On): void {
           tidyAt === 0 ? tr('Never') : tr('At {0}% full', tidyAt),
           choice(
             'tidy',
-            TIDY_CHOICES.map(value => [value, value === 0 ? tr('Never') : `${value}%`] as [number, string]),
+            TIDY_CHOICES.map(value => [value, value === 0 ? tr('Never') : tr('{0}%', value)] as [number, string]),
             tidyAt,
             value => setTidyAt($, value),
           ),
@@ -3168,7 +3183,7 @@ export function registerGlance(on: On): void {
         .map(({ helper, depth }) => {
           const mark = helper.status === 'running' ? '◐' : helper.status === 'failed' ? '✗' : '✓'
           const kind = helper.kind === 'background' ? tr('in the background') : helper.type === 'general-purpose' ? tr('helper') : helper.type
-          const details = [kind, helper.model, isDetailed && helper.effort ? tr('{0} effort', helper.effort) : null, isDetailed && helper.tokens > 0 ? tr('{0} tokens', formatTokens(helper.tokens)) : null]
+          const details = [kind, helper.model, isDetailed && helper.effort ? tr('{0} effort', tr(`${helper.effort}#effort`)) : null, isDetailed && helper.tokens > 0 ? tr('{0} tokens', formatTokens(helper.tokens)) : null]
             .filter(Boolean)
             .join(' · ')
           const words = `${helper.label}${details ? ` · ${details}` : ''}`
@@ -3223,7 +3238,7 @@ export function registerGlance(on: On): void {
         )
       } else if (one.status === 'active') {
         const estimate = stepEstimate(list, one, at)
-        const time = [isDetailed && !vector ? `${estimate.percent}%` : '', (vector ? durationWords : formatDuration)(estimate.elapsedMs), leftLabel(estimate.leftMs, vector)]
+        const time = [isDetailed && !vector ? tr('{0}%', estimate.percent) : '', (vector ? durationWords : formatDuration)(estimate.elapsedMs), leftLabel(estimate.leftMs, vector)]
           .filter(Boolean)
           .join(' · ')
         const waits = status !== null && status.tone !== 'active'
@@ -3245,7 +3260,7 @@ export function registerGlance(on: On): void {
                 note(
                   `${key}-activity`,
                   ((doing: string) => (vector ? doing : tr('Now: {0}', doing)))(
-                    `${list.activity.detail ?? tr(list.activity.label)}${list.activity.count > 1 ? ` ${tr('({0}, {1} in a row)', tr(list.activity.label).toLowerCase(), list.activity.count)}` : ''}`,
+                    `${list.activity.detail ?? tr(list.activity.label)}${list.activity.count > 1 ? ` ${tr('({0}, {1} in a row)', currentLang() === 'de' ? tr(list.activity.label) : tr(list.activity.label).toLowerCase(), list.activity.count)}` : ''}`,
                   ),
                 ),
                 ...(isDetailed && list.activity.target && !(vector && one.files?.some(file => file.path.split('/').pop() === list.activity!.target))
@@ -3303,7 +3318,7 @@ export function registerGlance(on: On): void {
 
     const isDone = list.phase === 'done'
     // Elsewhere than the terminal the bar shows the percentage, which weighs steps by size: the words just count them.
-    const summary = `${vector ? '' : `${percent}% · `}${tr('{0} of {1} steps done', doneCount, list.tasks.length)}${grew}`
+    const summary = `${vector ? '' : `${tr('{0}%', percent)} · `}${tr('{0} of {1} steps done', doneCount, list.tasks.length)}${grew}`
     const cells = Math.round(percent / 5)
     return (
       <Box flexDirection="column" width={columns}>
@@ -4060,7 +4075,7 @@ async function drawBand($: $, e: BandEvent, maxRows: number, beneath: RenderElem
                 {kit.dots(TOUR_CARDS, tourStep)}
               </Box>
               {!isLast && <Button key="tour-skip" label={tr('Skip')} onPress={() => stepTour($, null)} />}
-              <Button key="tour-next" variant="primary" label={isLast ? tr('Got it') : tr('Next')} onPress={() => stepTour($, tourStep + 1)} />
+              <Button key="tour-next" variant="primary" label={isLast ? tr('Got it') : tr('Next#tour')} onPress={() => stepTour($, tourStep + 1)} />
             </Box>
           </Box>
         </Box>,
@@ -4071,7 +4086,7 @@ async function drawBand($: $, e: BandEvent, maxRows: number, beneath: RenderElem
         <Text bold wrap="truncate-end">{tr('Welcome to GlanceFlow · {0} of {1}', tourStep + 1, TOUR_CARDS)}</Text>
         <Text wrap="wrap">{tourCards(false)[tourStep]}</Text>
         <Box key="tour" flexDirection="row" gap={2} marginBottom={1}>
-          <Button key="tour-next" plain label={isLast ? `✓ ${tr('Got it')}` : `${tr('Next')} ▶`} onPress={() => stepTour($, tourStep + 1)} />
+          <Button key="tour-next" plain label={isLast ? `✓ ${tr('Got it')}` : `${tr('Next#tour')} ▶`} onPress={() => stepTour($, tourStep + 1)} />
           {!isLast && <Button key="tour-skip" plain label={tr('Skip')} onPress={() => stepTour($, null)} />}
         </Box>
         {warnings}
@@ -4231,7 +4246,7 @@ async function drawBand($: $, e: BandEvent, maxRows: number, beneath: RenderElem
     const stepsDone = list.tasks.filter(one => one.status === 'done').length
     const lead = list.approval === 'waiting' ? tr('Plan ready') : tr('Working')
     const pieces = [
-      list.hasPlan ? (vector ? tr('{0} of {1} done', stepsDone, list.tasks.length) : `${overall}%`) : '',
+      list.hasPlan ? (vector ? tr('{0} of {1} done', stepsDone, list.tasks.length) : tr('{0}%', overall)) : '',
       // Elsewhere than the terminal a bare "8s" could read as time left: it says so.
       left === null ? (vector ? tr('{0} so far', elapsed) : elapsed) : tr('about {0} left', formatLeft(left)),
       hasGrown ? tr('plan grew {0} → {1}', list.plannedCount, list.tasks.length) : '',
@@ -4490,7 +4505,7 @@ async function drawBand($: $, e: BandEvent, maxRows: number, beneath: RenderElem
       const shownPercent = isDetailed ? stepEstimate(list, one, stepClock).percent : one.percent
       // Elsewhere than the terminal a bar shows only while Claude works on the step: a frozen one says nothing.
       const hasPercent = (isDetailed || one.hasReported) && !(vector && standing !== null)
-      const label = standing?.label ?? (hasPercent ? `${shownPercent}%` : tr('Working'))
+      const label = standing?.label ?? (hasPercent ? tr('{0}%', shownPercent) : tr('Working'))
       // Only a step Claude is working on moves; one that waits on you or has stopped stands still.
       const isStill = isCalm || standing !== null
       let element: RenderChildren
@@ -4591,7 +4606,7 @@ async function drawBand($: $, e: BandEvent, maxRows: number, beneath: RenderElem
       // Say "in the background" once: not when the task's own name already does.
       const kindLabel =
         helper.kind === 'background'
-          ? /background/i.test(helper.label)
+          ? /background|hintergrund/i.test(helper.label)
             ? null
             : tr('in the background')
           : helper.type === 'general-purpose'
@@ -4602,7 +4617,7 @@ async function drawBand($: $, e: BandEvent, maxRows: number, beneath: RenderElem
           ? [
               kindLabel,
               helper.model,
-              helper.effort ? tr('{0} effort', helper.effort) : null,
+              helper.effort ? tr('{0} effort', tr(`${helper.effort}#effort`)) : null,
               helper.tokens > 0 ? tr('{0} tokens', formatTokens(helper.tokens)) : null,
             ]
           : [kindLabel]

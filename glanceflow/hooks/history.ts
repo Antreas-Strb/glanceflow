@@ -32,8 +32,8 @@ export function clockTime(at: number): string {
 /** The day a /glanceflow history argument names: today, yesterday, or YYYY-MM-DD. Null when it names none. */
 export function dayFromArgument(argument: string, now: number): string | null {
   const word = argument.trim().toLowerCase()
-  if (word === '' || word === 'today') return dayKey(now)
-  if (word === 'yesterday') return dayKey(now - DAY_MS)
+  if (word === '' || word === 'today' || word === 'heute') return dayKey(now)
+  if (word === 'yesterday' || word === 'gestern') return dayKey(now - DAY_MS)
 
   return /^\d{4}-\d{2}-\d{2}$/.test(word) ? word : null
 }
@@ -198,14 +198,14 @@ export const WEEK_DAYS = 7
 function dateLabel(day: string, options: Intl.DateTimeFormatOptions): string {
   const [year, month, date] = day.split('-').map(Number)
   try {
-    return new Date(year!, month! - 1, date!, 12).toLocaleDateString(currentLang() === 'el' ? 'el-GR' : 'en-GB', options)
+    return new Date(year!, month! - 1, date!, 12).toLocaleDateString(currentLang() === 'el' ? 'el-GR' : currentLang() === 'de' ? 'de-DE' : 'en-GB', options)
   } catch {
     return day
   }
 }
 
 /** YYYY-MM-DD as "30 Sep 2026"; left as it is where the runtime has no date names. */
-export const shortDay = (day: string) => dateLabel(day, { day: 'numeric', month: 'short', year: 'numeric' })
+export const shortDay = (day: string) => dateLabel(day, currentLang() === 'de' ? { day: '2-digit', month: '2-digit', year: 'numeric' } : { day: 'numeric', month: 'short', year: 'numeric' })
 
 /** "Tuesday 6 October 2026". */
 export const longDay = (day: string) => dateLabel(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
@@ -275,7 +275,9 @@ export function teamReport(
     // "Open", not "in progress": a stopped job is here too, and nobody may be on it right now.
     lines.push(tr('Still open'))
     for (const one of open) {
-      const next = one.openSteps[0] ? `${one.openSteps[0].charAt(0).toLowerCase()}${one.openSteps[0].slice(1)}` : ''
+      const first = one.openSteps[0] ?? ''
+      // German keeps its capital: the step may start with a noun.
+      const next = currentLang() === 'de' ? first : `${first.charAt(0).toLowerCase()}${first.slice(1)}`
       lines.push(
         `• ${
           next
